@@ -1,6 +1,9 @@
+import datetime
 import statistics
 from decimal import Decimal
+from django.db import transaction
 from django.db.models import Avg, Count, Q
+from django.utils import timezone
 from django.http import JsonResponse
 from django.shortcuts import render
 from rest_framework import viewsets, filters, status
@@ -10,8 +13,9 @@ from rest_framework.response import Response
 
 from estudantes.models import Estudante
 from turmas.models import Turma
-from .models import RegistroAcademico
+from .models import Intervencao, RegistroAcademico
 from .serializers import RegistroAcademicoSerializer
+from . import painel
 
 
 # ---------------------------------------------------------------------------
@@ -63,8 +67,10 @@ def api_indicadores(request):
         qs = qs.filter(periodo=periodo)
 
     total_registros = qs.count()
+    # Notas/frequências ainda não lançadas (NULL) não entram nas estatísticas
+    qs = qs.filter(nota__isnull=False, frequencia__isnull=False)
 
-    if total_registros > 0:
+    if qs.exists():
         notas = [float(r.nota) for r in qs]
         frequencias = [float(r.frequencia) for r in qs]
 
@@ -82,7 +88,7 @@ def api_indicadores(request):
         reprovados_nota = sum(1 for r in qs if float(r.nota) < 4.0 and float(r.frequencia) >= 75.0)
         total_reprovados = reprovados_falta + reprovados_nota
 
-        taxa_aprovacao = round((aprovados / total_registros) * 100, 1)
+        taxa_aprovacao = round((aprovados / len(notas)) * 100, 1)
 
         total_estudantes = Estudante.objects.filter(ativo=True).count()
         total_turmas = Turma.objects.filter(ativa=True).count()
@@ -155,8 +161,8 @@ def api_relatorios(request):
     relatorio_turmas = []
 
     for t in turmas_qs:
-        regs = t.registros_academicos.all()
-        if regs.exists():
+        regs = [r for r in t.registros_academicos.all() if r.nota is not None and r.frequencia is not None]
+        if regs:
             notas = [float(r.nota) for r in regs]
             relatorio_turmas.append({
                 "turma_id": t.id,
@@ -173,8 +179,8 @@ def api_relatorios(request):
     estudantes_qs = Estudante.objects.filter(ativo=True).prefetch_related("registros_academicos")
     ranking = []
     for est in estudantes_qs:
-        regs = est.registros_academicos.all()
-        if regs.exists():
+        regs = [r for r in est.registros_academicos.all() if r.nota is not None and r.frequencia is not None]
+        if regs:
             media = round(statistics.mean([float(r.nota) for r in regs]), 2)
             faltas = sum(1 for r in regs if float(r.frequencia) < 75.0)
             ranking.append({
@@ -198,75 +204,12 @@ def api_relatorios(request):
 # RF09 — Predição de Risco Acadêmico
 # ---------------------------------------------------------------------------
 def _calcular_risco_estudante(estudante):
-    regs = estudante.registros_academicos.all()
-    if not regs.exists():
-        return {
-            "aluno": estudante.nome,
-            "ra": estudante.matricula,
-            "score": 0,
-            "nivel": "SEM DADOS",
-            "motivos": ["Sem registros acadêmicos cadastrados até o momento."],
-            "recomendacoes": ["Cadastrar avaliações e frequência para calcular o risco."],
-        }
-
-    notas = [float(r.nota) for r in regs]
-    frequencias = [float(r.frequencia) for r in regs]
-    media_geral = statistics.mean(notas)
-    media_freq = statistics.mean(frequencias)
-
-    reprovacoes = sum(1 for r in regs if float(r.nota) < 4.0 or float(r.frequencia) < 75.0)
-    recuperacoes = sum(1 for r in regs if 4.0 <= float(r.nota) < 6.0 and float(r.frequencia) >= 75.0)
-
-    score = 0
-    motivos = []
-    recomendacoes = []
-
-    if media_geral < 5.0:
-        score += 40
-        motivos.append(f"Média geral crítica: {media_geral:.1f}")
-        recomendacoes.append("Agendar reforço acadêmico com tutoria individual")
-    elif media_geral < 6.5:
-        score += 20
-        motivos.append(f"Média geral abaixo da meta: {media_geral:.1f}")
-        recomendacoes.append("Participar de grupos de estudo e monitorias")
-
-    if media_freq < 75.0:
-        score += 35
-        motivos.append(f"Frequência abaixo do mínimo regimental (75%): {media_freq:.1f}%")
-        recomendacoes.append("Entrar em contato com a coordenação para justificar faltas")
-    elif media_freq < 85.0:
-        score += 15
-        motivos.append(f"Frequência em nível de atenção: {media_freq:.1f}%")
-
-    if reprovacoes > 0:
-        score += 25 * reprovacoes
-        motivos.append(f"Reprovação em {reprovacoes} disciplina(s)")
-        recomendacoes.append("Considerar reoferta com acompanhamento pedagógico")
-
-    if recuperacoes > 0:
-        score += 10 * recuperacoes
-        motivos.append(f"Em recuperação em {recuperacoes} disciplina(s)")
-        recomendacoes.append("Focar nas avaliações de recuperação com revisão dirigida")
-
-    score = min(score, 100)
-    if score <= 25:
-        nivel = "BAIXO"
-    elif score <= 55:
-        nivel = "MÉDIO"
-    else:
-        nivel = "ALTO"
-
-    if not recomendacoes:
-        recomendacoes.append("Manter o bom desempenho e buscar atividades extracurriculares")
-
-    return {
-        "aluno": estudante.nome,
-        "ra": estudante.matricula,
-        "score": score,
-        "nivel": nivel,
-        "motivos": motivos,
-        "recomendacoes": recomendacoes,
-    }
+    """RF09 — Risco de um estudante do banco (motor único em ``painel.calcular_risco``)."""
+    registros = [
+        {"nota": painel._num(r.nota), "frequencia": painel._num(r.frequencia)}
+        for r in estudante.registros_academicos.all()
+    ]
+    return painel.calcular_risco(estudante.nome, estudante.matricula, registros)
 
 
 @api_view(["GET"])
@@ -280,11 +223,8 @@ def api_risco_aluno(request, aluno_id):
         return Response(_calcular_risco_estudante(estudante), status=status.HTTP_200_OK)
 
     # Fallback para DEMO se não encontrado no DB
-    demo = next((a for a in DEMO_ALUNOS if a["id"] == aluno_id), None)
-    if demo:
-        risco = calcular_risco_demo(aluno_id)
-        risco["aluno"] = demo["nome"]
-        risco["ra"] = demo["ra"]
+    risco = painel.risco_demo(aluno_id)
+    if risco:
         return Response(risco, status=status.HTTP_200_OK)
 
     return Response({"error": "Estudante não encontrado."}, status=status.HTTP_404_NOT_FOUND)
@@ -329,12 +269,17 @@ def dashboard(request):
 # Dados DEMO mantidos para retrocompatibilidade com UI original
 # ---------------------------------------------------------------------------
 DEMO_ALUNOS = [
-    {"id": 1, "nome": "Ana Clara Souza", "ra": "20260001", "email": "ana.souza@aluno.edu.br", "turma": "IA 2º Período - Turma A"},
-    {"id": 2, "nome": "Bruno Henrique Lima", "ra": "20260002", "email": "bruno.lima@aluno.edu.br", "turma": "IA 2º Período - Turma A"},
-    {"id": 3, "nome": "Carla Rodrigues", "ra": "20260003", "email": "carla.rod@aluno.edu.br", "turma": "IA 2º Período - Turma A"},
-    {"id": 4, "nome": "Daniel Ferreira Costa", "ra": "20260004", "email": "daniel.costa@aluno.edu.br", "turma": "IA 2º Período - Turma B"},
-    {"id": 5, "nome": "Elena Martins", "ra": "20260005", "email": "elena.mart@aluno.edu.br", "turma": "IA 2º Período - Turma B"},
-    {"id": 6, "nome": "Felipe Augusto Ramos", "ra": "20260006", "email": "felipe.ramos@aluno.edu.br", "turma": "IA 2º Período - Turma B"},
+    {"id": 1, "nome": "Ana Clara Souza", "ra": "2026001", "email": "ana.souza@aluno.edu.br", "turma": "IA 2º Período - Turma A", "curso": "Inteligência Artificial"},
+    {"id": 2, "nome": "Bruno Henrique Lima", "ra": "2026002", "email": "bruno.lima@aluno.edu.br", "turma": "IA 2º Período - Turma A", "curso": "Inteligência Artificial"},
+    {"id": 3, "nome": "Carla Rodrigues", "ra": "2026003", "email": "carla.rod@aluno.edu.br", "turma": "IA 2º Período - Turma A", "curso": "Inteligência Artificial"},
+    {"id": 4, "nome": "Daniel Ferreira Costa", "ra": "2026004", "email": "daniel.costa@aluno.edu.br", "turma": "ES 2º Período - Turma B", "curso": "Engenharia de Software"},
+    {"id": 5, "nome": "Elena Martins", "ra": "2026005", "email": "elena.mart@aluno.edu.br", "turma": "IA 2º Período - Turma B", "curso": "Inteligência Artificial"},
+    {"id": 6, "nome": "Felipe Augusto Ramos", "ra": "2026006", "email": "felipe.ramos@aluno.edu.br", "turma": "ES 2º Período - Turma B", "curso": "Engenharia de Software"},
+    {"id": 7, "nome": "Gabriela Nunes", "ra": "2026007", "email": "gabriela.nunes@aluno.edu.br", "turma": "ES 2º Período - Turma A", "curso": "Engenharia de Software"},
+    {"id": 8, "nome": "Henrique Alves", "ra": "2026008", "email": "henrique.alves@aluno.edu.br", "turma": "IA 2º Período - Turma B", "curso": "Inteligência Artificial"},
+    {"id": 9, "nome": "Isabela Moraes", "ra": "2026009", "email": "isabela.moraes@aluno.edu.br", "turma": "ES 2º Período - Turma A", "curso": "Engenharia de Software"},
+    {"id": 10, "nome": "João Pedro Santos", "ra": "2026010", "email": "joao.santos@aluno.edu.br", "turma": "IA 2º Período - Turma A", "curso": "Inteligência Artificial"},
+    {"id": 11, "nome": "Júlia Reis", "ra": "2026011", "email": "julia.reis@aluno.edu.br", "turma": "IA 2º Período - Turma B", "curso": "Inteligência Artificial"},
 ]
 
 DEMO_DISCIPLINAS = [
@@ -358,6 +303,16 @@ DEMO_MATRICULAS = [
     {"aluno_id": 5, "aluno": "Elena Martins", "disciplina": "Matemática Discreta", "n1": 6.5, "n2": 7.0, "n3": 6.0, "faltas": 4, "media": 6.5, "situacao": "Aprovado"},
     {"aluno_id": 6, "aluno": "Felipe Augusto Ramos", "disciplina": "Projeto Integrador", "n1": 8.0, "n2": 9.0, "n3": 8.5, "faltas": 1, "media": 8.5, "situacao": "Aprovado"},
     {"aluno_id": 6, "aluno": "Felipe Augusto Ramos", "disciplina": "Banco de Dados", "n1": 7.0, "n2": 6.5, "n3": 7.5, "faltas": 3, "media": 7.0, "situacao": "Aprovado"},
+    {"aluno_id": 7, "aluno": "Gabriela Nunes", "disciplina": "Engenharia de Software", "n1": 6.0, "n2": 5.5, "n3": 6.5, "faltas": 6, "media": 6.0, "situacao": "Aprovado"},
+    {"aluno_id": 7, "aluno": "Gabriela Nunes", "disciplina": "Banco de Dados", "n1": 5.0, "n2": 6.0, "n3": 5.5, "faltas": 8, "media": 5.5, "situacao": "Recuperação"},
+    {"aluno_id": 8, "aluno": "Henrique Alves", "disciplina": "Inteligência Artificial", "n1": 6.5, "n2": 6.0, "n3": 7.0, "faltas": 7, "media": 6.5, "situacao": "Aprovado"},
+    {"aluno_id": 8, "aluno": "Henrique Alves", "disciplina": "Matemática Discreta", "n1": 6.0, "n2": 6.5, "n3": 6.5, "faltas": 8, "media": 6.3, "situacao": "Aprovado"},
+    {"aluno_id": 9, "aluno": "Isabela Moraes", "disciplina": "Engenharia de Software", "n1": 8.0, "n2": 7.5, "n3": 8.0, "faltas": 4, "media": 7.8, "situacao": "Aprovado"},
+    {"aluno_id": 9, "aluno": "Isabela Moraes", "disciplina": "Projeto Integrador", "n1": 7.5, "n2": 8.0, "n3": 8.5, "faltas": 3, "media": 8.0, "situacao": "Aprovado"},
+    {"aluno_id": 10, "aluno": "João Pedro Santos", "disciplina": "Inteligência Artificial", "n1": 5.0, "n2": 4.5, "n3": 6.0, "faltas": 6, "media": 5.2, "situacao": "Recuperação"},
+    {"aluno_id": 10, "aluno": "João Pedro Santos", "disciplina": "Banco de Dados", "n1": 5.5, "n2": 5.0, "n3": 4.5, "faltas": 7, "media": 5.0, "situacao": "Recuperação"},
+    {"aluno_id": 11, "aluno": "Júlia Reis", "disciplina": "Inteligência Artificial", "n1": 9.0, "n2": 8.5, "n3": 9.5, "faltas": 2, "media": 9.0, "situacao": "Aprovado"},
+    {"aluno_id": 11, "aluno": "Júlia Reis", "disciplina": "Matemática Discreta", "n1": 9.5, "n2": 8.5, "n3": 9.0, "faltas": 2, "media": 9.0, "situacao": "Aprovado"},
 ]
 
 def demo_alunos(request):
@@ -455,73 +410,228 @@ def demo_kpis(request):
         "reprovados_recuperacao": reprovados,
     })
 
-def calcular_risco_demo(aluno_id):
-    matriculas = [m for m in DEMO_MATRICULAS if m["aluno_id"] == aluno_id]
-    if not matriculas:
-        return {"nivel": "SEM DADOS", "score": 0, "motivos": [], "recomendacoes": []}
-
-    media_geral = sum(m["media"] for m in matriculas) / len(matriculas)
-    total_faltas = sum(m["faltas"] for m in matriculas)
-    reprovacoes = sum(1 for m in matriculas if m["situacao"] == "Reprovado")
-    recuperacoes = sum(1 for m in matriculas if m["situacao"] == "Recuperação")
-
-    score = 0
-    motivos = []
-    recomendacoes = []
-
-    if media_geral < 5.0:
-        score += 40
-        motivos.append(f"Média geral muito baixa: {media_geral:.1f}")
-        recomendacoes.append("Agendar reforço acadêmico com tutoria individual")
-    elif media_geral < 6.5:
-        score += 20
-        motivos.append(f"Média geral abaixo do ideal: {media_geral:.1f}")
-        recomendacoes.append("Participar de grupos de estudo e monitorias")
-
-    if total_faltas > 10:
-        score += 30
-        motivos.append(f"Excesso de faltas acumuladas: {total_faltas}")
-        recomendacoes.append("Verificar questões de saúde ou transporte com a coordenação")
-    elif total_faltas > 5:
-        score += 15
-        motivos.append(f"Faltas acima da média: {total_faltas}")
-
-    if reprovacoes > 0:
-        score += 20 * reprovacoes
-        motivos.append(f"Reprovação em {reprovacoes} disciplina(s)")
-        recomendacoes.append("Considerar cursá-las novamente com acompanhamento")
-
-    if recuperacoes > 0:
-        score += 10 * recuperacoes
-        motivos.append(f"Em recuperação em {recuperacoes} disciplina(s)")
-        recomendacoes.append("Focar nas avaliações de recuperação com revisão dirigida")
-
-    for matricula in matriculas:
-        if matricula["media"] < 5.0:
-            motivos.append(f"Média muito baixa em {matricula['disciplina']}: {matricula['media']}")
-
-    score = min(score, 100)
-    if score <= 25:
-        nivel = "BAIXO"
-    elif score <= 55:
-        nivel = "MÉDIO"
-    else:
-        nivel = "ALTO"
-
-    if not recomendacoes:
-        recomendacoes.append("Manter o bom desempenho e buscar atividades extracurriculares")
-
-    return {"nivel": nivel, "score": score, "motivos": motivos, "recomendacoes": recomendacoes}
-
 def demo_risco(request, aluno_id):
     estudante = Estudante.objects.filter(id=aluno_id).prefetch_related("registros_academicos").first()
     if estudante:
         return JsonResponse(_calcular_risco_estudante(estudante))
-    aluno = next((a for a in DEMO_ALUNOS if a["id"] == aluno_id), None)
-    if not aluno:
+    risco = painel.risco_demo(aluno_id)
+    if not risco:
         return JsonResponse({"error": "Aluno não encontrado"}, status=404)
-    risco = calcular_risco_demo(aluno_id)
-    risco["aluno"] = aluno["nome"]
-    risco["ra"] = aluno["ra"]
     return JsonResponse(risco)
 
+
+
+# ---------------------------------------------------------------------------
+# Painel (telas Dashboard e Alunos do protótipo do Figma)
+# ---------------------------------------------------------------------------
+def _alunos_filtrados(request):
+    alunos, fonte = painel.coletar_alunos()
+    cursos = sorted({a["curso"] for a in alunos})
+    curso = (request.query_params.get("curso") or "").strip()
+    if curso:
+        alunos = [a for a in alunos if a["curso"] == curso]
+    return alunos, fonte, cursos
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def api_painel_resumo(request):
+    """
+    Indicadores, variação em relação ao período letivo anterior e dados por aluno
+    para os gráficos do Dashboard. Aceita ``?curso=<nome>``.
+    """
+    alunos, fonte, cursos = _alunos_filtrados(request)
+    dados = painel.montar_resumo(alunos)
+    dados.update({"fonte": fonte, "cursos": cursos})
+    return Response(dados, status=status.HTTP_200_OK)
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def api_painel_alunos(request):
+    """
+    Listagem da tela Alunos: média, frequência, risco e status de cada aluno.
+    Parâmetros: ``busca``, ``status`` (critico|atencao|regular|sem_dados), ``curso``,
+    ``ordenar`` (nome|curso|media|frequencia|risco|status, prefixo ``-`` = decrescente),
+    ``intervencao`` (com|sem), ``pagina`` e ``por_pagina`` (0 = todos).
+    """
+    alunos, fonte, cursos = _alunos_filtrados(request)
+
+    def inteiro(nome, padrao):
+        try:
+            return int(request.query_params.get(nome, padrao))
+        except (TypeError, ValueError):
+            return padrao
+
+    ativas = _intervencoes_ativas(request, fonte)
+    resumos = []
+    for a in alunos:
+        r = painel.resumir_aluno(a)
+        r["intervencao"] = ativas.get(a["id"])
+        resumos.append(r)
+    filtro = request.query_params.get("intervencao") or ""
+    if filtro == "com":
+        resumos = [r for r in resumos if r["intervencao"]]
+    elif filtro == "sem":
+        resumos = [r for r in resumos if not r["intervencao"]]
+
+    dados = painel.listar_alunos(
+        resumos,
+        busca=(request.query_params.get("busca") or "").strip(),
+        status=request.query_params.get("status") or "",
+        ordenar=request.query_params.get("ordenar") or "-risco",
+        pagina=inteiro("pagina", 1),
+        por_pagina=max(0, min(inteiro("por_pagina", 10), 1000)),
+    )
+    dados.update({"fonte": fonte, "cursos": cursos})
+    return Response(dados, status=status.HTTP_200_OK)
+
+
+# ---------------------------------------------------------------------------
+# Intervenções (tela Intervenções do protótipo do Figma)
+# ---------------------------------------------------------------------------
+CHAVE_SESSAO_DEMO = "simpa_intervencoes_demo"
+
+
+def _intervencao_dict(tipo, responsavel, prazo, criada_em):
+    return {
+        "tipo": tipo or "",
+        "rotulo": tipo or "Não registrada",
+        "responsavel": responsavel or "",
+        "prazo": prazo or None,
+        "criada_em": criada_em,
+    }
+
+
+def _intervencoes_ativas(request, fonte):
+    """``{aluno_id: intervenção}``. Na demonstração, ficam guardadas na sessão do navegador."""
+    if fonte == "demo":
+        return {
+            int(k): _intervencao_dict(v.get("tipo"), v.get("responsavel"), v.get("prazo"), v.get("criada_em"))
+            for k, v in request.session.get(CHAVE_SESSAO_DEMO, {}).items()
+        }
+    return {
+        i.estudante_id: _intervencao_dict(
+            i.tipo, i.responsavel, i.prazo.isoformat() if i.prazo else None, i.criada_em.isoformat()
+        )
+        for i in Intervencao.objects.filter(ativa=True)
+    }
+
+
+def _exige_login(request, fonte):
+    if fonte == "banco" and not request.user.is_authenticated:
+        return Response(
+            {"detail": "Entre com uma conta autorizada para registrar intervenções."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+    return None
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def api_painel_intervencoes(request):
+    """
+    Coloca alunos sob intervenção (ou atualiza a intervenção ativa deles).
+    Corpo: ``{"alunos": [ids], "tipo": str, "responsavel": str, "prazo": "AAAA-MM-DD"}``.
+    Sem ``tipo`` (arrastar e soltar), a intervenção fica como "Não registrada".
+    Campos omitidos preservam o valor atual da intervenção já existente.
+    """
+    alunos, fonte = painel.coletar_alunos()
+    negado = _exige_login(request, fonte)
+    if negado:
+        return negado
+
+    dados = request.data if isinstance(request.data, dict) else {}
+    try:
+        ids = sorted({int(i) for i in dados.get("alunos") or []})
+    except (TypeError, ValueError):
+        return Response({"alunos": ["Informe os alunos pelos seus ids."]}, status=status.HTTP_400_BAD_REQUEST)
+    validos = {a["id"] for a in alunos}
+    if not ids:
+        return Response({"alunos": ["Selecione ao menos um aluno."]}, status=status.HTTP_400_BAD_REQUEST)
+    desconhecidos = [i for i in ids if i not in validos]
+    if desconhecidos:
+        return Response({"alunos": [f"Aluno(s) não encontrado(s): {desconhecidos}"]}, status=status.HTTP_400_BAD_REQUEST)
+
+    campos, erros = {}, {}
+    if "tipo" in dados:
+        campos["tipo"] = str(dados.get("tipo") or "").strip()[:80]
+    if "responsavel" in dados:
+        campos["responsavel"] = str(dados.get("responsavel") or "").strip()[:150]
+    if "prazo" in dados:
+        prazo = dados.get("prazo") or None
+        if prazo:
+            try:
+                prazo = datetime.date.fromisoformat(str(prazo))
+            except ValueError:
+                erros["prazo"] = ["Informe uma data válida."]
+        campos["prazo"] = prazo
+    if erros:
+        return Response(erros, status=status.HTTP_400_BAD_REQUEST)
+
+    if fonte == "demo":
+        guardadas = dict(request.session.get(CHAVE_SESSAO_DEMO, {}))
+        agora = timezone.now().isoformat()
+        for i in ids:
+            atual = dict(guardadas.get(str(i)) or {"tipo": "", "responsavel": "", "prazo": None, "criada_em": agora})
+            for k, v in campos.items():
+                atual[k] = v.isoformat() if isinstance(v, datetime.date) else v
+            guardadas[str(i)] = atual
+        request.session[CHAVE_SESSAO_DEMO] = guardadas
+    else:
+        with transaction.atomic():
+            for i in ids:
+                intervencao = Intervencao.objects.select_for_update().filter(estudante_id=i, ativa=True).first()
+                if not intervencao:
+                    intervencao = Intervencao(estudante_id=i, criada_por=request.user)
+                for k, v in campos.items():
+                    setattr(intervencao, k, v)
+                intervencao.save()
+
+    return Response({"alunos": ids, "total": len(ids)}, status=status.HTTP_200_OK)
+
+
+def _encerrar(request, fonte, ids):
+    """Encerra as intervenções ativas dos alunos; devolve quantas foram encerradas."""
+    if fonte == "demo":
+        guardadas = dict(request.session.get(CHAVE_SESSAO_DEMO, {}))
+        encerradas = sum(1 for i in ids if guardadas.pop(str(i), None) is not None)
+        request.session[CHAVE_SESSAO_DEMO] = guardadas
+        return encerradas
+    return Intervencao.objects.filter(estudante_id__in=ids, ativa=True).update(
+        ativa=False, encerrada_em=timezone.now()
+    )
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def api_painel_intervencoes_encerrar(request):
+    """
+    Encerra a intervenção de vários alunos de uma vez (arrastar de EM INTERVENÇÃO
+    para SEUS ALUNOS). Corpo: ``{"alunos": [ids]}``.
+    """
+    _, fonte = painel.coletar_alunos()
+    negado = _exige_login(request, fonte)
+    if negado:
+        return negado
+    dados = request.data if isinstance(request.data, dict) else {}
+    try:
+        ids = sorted({int(i) for i in dados.get("alunos") or []})
+    except (TypeError, ValueError):
+        ids = []
+    if not ids:
+        return Response({"alunos": ["Selecione ao menos um aluno."]}, status=status.HTTP_400_BAD_REQUEST)
+    return Response({"encerradas": _encerrar(request, fonte, ids)}, status=status.HTTP_200_OK)
+
+
+@api_view(["DELETE"])
+@permission_classes([AllowAny])
+def api_painel_intervencao_encerrar(request, aluno_id):
+    """Encerra a intervenção ativa de um aluno (ele volta para SEUS ALUNOS)."""
+    _, fonte = painel.coletar_alunos()
+    negado = _exige_login(request, fonte)
+    if negado:
+        return negado
+    if not _encerrar(request, fonte, [aluno_id]):
+        return Response({"detail": "Aluno sem intervenção ativa."}, status=status.HTTP_404_NOT_FOUND)
+    return Response(status=status.HTTP_204_NO_CONTENT)

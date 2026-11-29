@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "turmas",
     "registros",
     "comunidade",
+    "campus",
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -138,6 +139,9 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Arquivos estáticos da interface (ícones exportados do protótipo do Figma)
+STATICFILES_DIRS = [BASE_DIR.parent / "app" / "static"]
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
@@ -153,3 +157,16 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
+
+
+# Mapa do campus (Mapbox GL JS). O token público (pk.) fica fora do Git: defina
+# MAPBOX_TOKEN no .env ou em config/local_settings.py (ignorado pelo .gitignore).
+# Para publicar o sistema, use um token restrito à URL do site.
+MAPBOX_TOKEN = os.getenv("MAPBOX_TOKEN", "")
+MAPBOX_GL_VERSAO = "3.36.0"
+
+# Configurações desta máquina (não versionadas)
+try:
+    from .local_settings import *  # noqa: F401,F403
+except ImportError:
+    pass
