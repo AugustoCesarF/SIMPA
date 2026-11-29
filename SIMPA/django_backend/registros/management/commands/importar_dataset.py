@@ -20,7 +20,11 @@ class Command(BaseCommand):
         self.stdout.write(self.style.NOTICE("Iniciando importação do dataset SIMPA..."))
 
         # Localizar o arquivo zip
+        raiz_repositorio = Path(__file__).resolve().parents[5]  # .../SIMPA-main
         candidatos = [
+            raiz_repositorio / "_recursos" / "Arquivos Dataset-20261022.zip",
+            raiz_repositorio / "_recursos" / "dataset mandados" / "Arquivos Dataset-20261022.zip",
+            raiz_repositorio / "_recursos" / "Arquivos Dataset-20260920.zip",
             Path(__file__).resolve().parent.parent.parent.parent.parent / "_recursos" / "Arquivos Dataset-20261022.zip",
             Path("C:/Users/augus/Projetos/SIMPA/_recursos/dataset mandados/Arquivos Dataset-20261022.zip"),
             Path("C:/Users/augus/OneDrive/Desktop/SIMPA/_recursos/Arquivos Dataset-20261022.zip"),
@@ -134,6 +138,14 @@ class Command(BaseCommand):
                 for e in enderecos_csv
             }
 
+            # Curso real de cada aluno (cursos.csv + matriculas_curso.csv)
+            cursos_csv = ler_csv("CSV Normalizado/cursos.csv")
+            mapa_cursos = {c["curso_id"]: c["nome"] for c in cursos_csv}
+            curso_por_aluno = {
+                m.get("aluno_id"): mapa_cursos.get(m.get("curso_id"))
+                for m in ler_csv("CSV Normalizado/matriculas_curso.csv")
+            }
+
             mapa_alunos = {}
             alunos_count = 0
 
@@ -161,9 +173,14 @@ class Command(BaseCommand):
                         "data_nascimento": d_nasc,
                         "email": email,
                         "telefone": f"6299{str(aluno_id).zfill(7)}",
-                        "curso": "Engenharia de Software / IA",
+                        "curso": curso_por_aluno.get(aluno_id) or "Engenharia de Software",
                     },
                 )
+                # Corrige importações antigas que gravaram o curso genérico
+                curso_real = curso_por_aluno.get(aluno_id)
+                if curso_real and estudante_obj.curso != curso_real:
+                    estudante_obj.curso = curso_real
+                    estudante_obj.save(update_fields=["curso"])
                 mapa_alunos[aluno_id] = estudante_obj
                 if criado:
                     alunos_count += 1
