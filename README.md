@@ -7,7 +7,7 @@
 ![Banco](https://img.shields.io/badge/Banco-PostgreSQL-blue)
 ![Licença](https://img.shields.io/badge/Licen%C3%A7a-Acad%C3%AAmica-lightgrey)
 
-> **Projeto Integrador — UniEVANGÉLICA (Centro Universitário de Anápolis)**  
+> **Projeto Integrador — UniEVANGÉLICA (Universidade Evangélica de Goiás)**  
 > Combate à evasão no ensino superior por meio de métricas, indicadores descritivos, predição de risco e integração universitária.
 
 ---
