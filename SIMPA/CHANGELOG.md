@@ -1,5 +1,10 @@
 # Registro de Alterações (Changelog)
 
+## Instalação documentada
+
+- `SIMPA/django_backend/requirements.txt` com as dependências do sistema (Django, Django REST Framework, python-dotenv e o driver do PostgreSQL `psycopg2-binary`).
+- Passo a passo de instalação e execução para um novo usuário no `SIMPA/README.md` e resumo no README da raiz.
+
 ## Mapa no trilho
 
 - O mapa do campus saiu do painel lateral do Início e virou o módulo **Mapa** do trilho (depois de Atlas), como no protótipo: ícone de localização com estado ativo em azul, painel lateral vazio e cabeçalho sem a pesquisa. O endereço passou a ser `#mapa` (o antigo `#gps` continua funcionando) e "Início" no trilho volta para a última tela aberta (Dashboard, Alunos ou Intervenções).
