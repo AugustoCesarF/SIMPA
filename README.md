@@ -26,7 +26,26 @@
 
 ---
 
-## 🚀 Como Executar o Projeto (Entrega 2)
+## 🚀 Como Executar o SIMPA (versão atual)
+
+A versão atual — interface do protótipo do Figma com Dashboard, Alunos, Intervenções e Mapa do campus — fica em [`SIMPA/`](./SIMPA/). Resumo para a primeira execução (Windows, com Python 3.12+ e PostgreSQL instalados e um banco `simpa` criado no pgAdmin):
+
+```powershell
+# Na pasta SIMPA-main (extraída do ZIP)
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r SIMPA\django_backend\requirements.txt   # django, djangorestframework, python-dotenv, psycopg2
+cd SIMPA\django_backend
+copy .env.example .env          # preencha DB_PASSWORD, SECRET_KEY e MAPBOX_TOKEN
+python manage.py migrate
+python manage.py importar_dataset   # opcional: dataset real
+python manage.py createsuperuser
+python manage.py runserver      # http://127.0.0.1:8000/
+```
+
+O passo a passo completo (com o que preencher no `.env` e como rodar nas próximas vezes) está em [**SIMPA/README.md**](./SIMPA/README.md#-como-executar).
+
+## 🗂️ Como Executar a Entrega 2 (versão anterior)
 
 ```bash
 # 1. Acesse o diretório da Entrega 2
