@@ -1,0 +1,33 @@
+{% extends "acesso/base.html" %}
+{% load static %}
+{% block conteudo %}
+    {% if erro %}<p class="aviso erro" role="alert">{{ erro }}</p>{% endif %}
+    <form method="post" action="{% url 'login' %}{% if proximo %}?next={{ proximo|urlencode }}{% endif %}" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ proximo }}">
+        <div class="campo">
+            <label class="rotulo" for="email">E-mail</label>
+            <input class="entrada" id="email" name="email" type="text" inputmode="email" autocomplete="username"
+                   placeholder="Insira o seu e-mail" value="{{ email }}" required {% if not email %}autofocus{% endif %}
+                   {% if erro %}aria-invalid="true" aria-describedby="erroLogin"{% endif %}>
+        </div>
+        <div class="campo campo-senha">
+            <div class="campo">
+                <label class="rotulo" for="senha">Senha</label>
+                <input class="entrada" id="senha" name="senha" type="password" autocomplete="current-password"
+                       placeholder="Insira a sua senha" required {% if email %}autofocus{% endif %} {% if erro %}aria-invalid="true"{% endif %}>
+            </div>
+            <a class="link" href="{% url 'senha_esqueci' %}">Esqueceu a sua senha?</a>
+        </div>
+        <label class="lembrar">
+            <input type="checkbox" name="lembrar" value="1" {% if lembrar %}checked{% endif %}>
+            <span class="caixa" aria-hidden="true"><img src="{% static 'simpa/icons/check.svg' %}" alt=""></span>
+            <span>Lembre-se de mim</span>
+        </label>
+        <button class="botao botao-primario" type="submit"><span>Entrar</span></button>
+    </form>
+    <div class="divisor" role="separator"><span>Ou entre com</span></div>
+    <a class="botao" href="{% url 'login_google' %}{% if proximo %}?next={{ proximo|urlencode }}{% endif %}">
+        <img src="{% static 'simpa/icons/google.svg' %}" alt=""><span>Google</span>
+    </a>
+{% endblock %}

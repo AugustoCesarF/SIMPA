@@ -9,11 +9,9 @@
     const { $, $$, esc, toast, api, csrf, animar, semMovimento, trocarIcones } = U;
 
     const ESTILO = { mapa: "mapbox://styles/mapbox/standard", satelite: "mapbox://styles/mapbox/standard-satellite" };
-    const CATEGORIAS = [
-        ["todos", "Todos"], ["blocos", "Blocos"], ["cursos", "Cursos"],
-        ["alimentacao", "Alimentação"], ["servicos", "Serviços"],
-    ];
-    const SERVICOS = ["administrativo", "apoio", "academico", "financas", "pos", "auditorios", "outros"];
+    // Chips do protótipo: Todos, Cursos, Blocos e Serviços (serviços = tudo o que não é curso)
+    const CATEGORIAS = [["todos", "Todos"], ["cursos", "Cursos"], ["blocos", "Blocos"], ["servicos", "Serviços"]];
+    const ehServico = l => l.categoria !== "cursos";
 
     const estado = {
         dados: null,          // resposta de /api/campus/
@@ -53,10 +51,18 @@
         const [o, s, l, n] = estado.dados.limites;
         return lon >= o && lon <= l && lat >= s && lat <= n;
     };
+    // Estado do GPS: lido por leitores de tela e mostrado no título do botão "Centralizar"
     function definirEstado(texto, tipo = "") {
         const el = $("#gpsEstado");
-        el.className = `gps-estado ${tipo}`;
+        el.dataset.tipo = tipo;
         $("span", el).textContent = texto;
+        $("#gpsLocalizar").title = `Minha localização — ${texto}`;
+    }
+    // "1" → "Piso 01"; mantém o que não for número (ex.: "Térreo")
+    const piso = v => /^\d$/.test(String(v)) ? `0${v}` : v;
+    function endereco(l, p, comBloco = true) {
+        return [comBloco && p.nome, l.piso && `Piso ${piso(l.piso)}`, l.sala && `Sala ${l.sala}`].filter(Boolean).join(", ")
+            || (comBloco ? p.nome : estado.dados.categorias[l.categoria]);
     }
     function aviso(html) {
         const el = $("#gpsAviso");
@@ -129,11 +135,14 @@
             center: [c.longitude, c.latitude],
             zoom: 16.5, pitch: 58, bearing: -18,
             language: "pt",
-            attributionControl: true,
+            attributionControl: { compact: true },
         });
         estado.mapa = mapa;
-        mapa.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), "bottom-right");
-        mapa.addControl(new mapboxgl.ScaleControl({ unit: "metric" }), "bottom-left");
+        // Bússola: a agulha acompanha a rotação do mapa
+        const agulha = $("#gpsBussolaAgulha");
+        const girarBussola = () => { agulha.style.transform = `rotate(${-mapa.getBearing()}deg)`; };
+        mapa.on("rotate", girarBussola);
+        girarBussola();
         mapa.on("style.load", () => { adicionarCamadas(); aviso(null); });
         mapa.on("error", e => {
             if (e && e.error && /access token|401|Unauthorized/i.test(String(e.error.message || e.error.status)))
@@ -145,6 +154,7 @@
         }));
         criarMarcadores();
         new ResizeObserver(() => mapa.resize()).observe($("#mapaCampus"));
+        mapa.on("click", () => { if (estado.selecionado && !estado.rota) fecharDetalhe(true); });
     }
 
     // Camadas próprias: círculo de precisão do GPS e linha da rota.
@@ -233,58 +243,51 @@
         renderizarLista();
     }
 
+    const distanciaAte = p => estado.posicao ? ` · ${fmtDist(distancia([estado.posicao.lon, estado.posicao.lat], coord(p)))}` : "";
     function itemPonto(p) {
-        const d = estado.posicao ? fmtDist(distancia([estado.posicao.lon, estado.posicao.lat], coord(p))) : "";
-        const sub = p.descricao || (p.locais.length ? `${p.locais.length} ${p.locais.length === 1 ? "local" : "locais"}` : "Bloco do campus");
+        const sub = p.descricao || (p.tipo === "referencia" ? "Ponto de referência"
+            : p.locais.length ? `${p.locais.length} ${p.locais.length === 1 ? "local" : "locais"}` : "Bloco do campus");
         return `<button type="button" class="gps-item" data-ponto="${p.id}">
-            <span class="selo-bloco ${p.tipo === "referencia" ? "referencia" : ""}" aria-hidden="true">${esc(p.codigo)}</span>
-            <span class="textos"><span>${esc(p.nome)}</span><span class="secundario">${esc(sub)}</span></span>
-            ${d ? `<span class="distancia">${d}</span>` : ""}</button>`;
+            <span class="gps-item-titulo">${esc(p.nome)}</span><span class="gps-item-sub">${esc(sub)}${distanciaAte(p)}</span></button>`;
     }
     function itemLocal(p, l) {
-        const d = estado.posicao ? fmtDist(distancia([estado.posicao.lon, estado.posicao.lat], coord(p))) : "";
         return `<button type="button" class="gps-item" data-ponto="${p.id}" data-local="${l.id}">
-            <span class="selo-bloco ${p.tipo === "referencia" ? "referencia" : ""}" aria-hidden="true">${esc(p.codigo)}</span>
-            <span class="textos"><span>${esc(l.nome)}</span><span class="secundario">${esc(l.endereco)}</span></span>
-            ${d ? `<span class="distancia">${d}</span>` : ""}</button>`;
+            <span class="gps-item-titulo">${esc(l.nome)}</span><span class="gps-item-sub">${esc(endereco(l, p))}${distanciaAte(p)}</span></button>`;
     }
+    const grupo = (titulo, itens) => itens ? `<section class="gps-grupo"><p class="rotulo">${esc(titulo)}</p><div class="gps-itens">${itens}</div></section>` : "";
 
     function renderizarLista() {
         const lista = $("#gpsLista");
         const termo = norm(estado.busca);
         const cat = estado.categoria;
-        const locais = estado.pontos.flatMap(p => p.locais.map(l => ({ p, l })));
-        const ordenarPorDistancia = arr => {
-            if (!estado.posicao) return arr;
-            const aqui = [estado.posicao.lon, estado.posicao.lat];
-            return arr.slice().sort((a, b) => distancia(aqui, coord(a.p || a)) - distancia(aqui, coord(b.p || b)));
-        };
+        const aqui = estado.posicao && [estado.posicao.lon, estado.posicao.lat];
+        const porDistancia = arr => aqui ? arr.slice().sort((a, b) => distancia(aqui, coord(a.p || a)) - distancia(aqui, coord(b.p || b))) : arr;
+        const porNome = arr => arr.slice().sort((a, b) => a.l.nome.localeCompare(b.l.nome, "pt-BR"));
+        const confere = texto => !termo || norm(texto).includes(termo);
+
+        const blocos = estado.pontos.filter(p => p.tipo === "bloco" && (confere(`${p.codigo} ${p.nome} ${p.descricao}`) || norm(`bloco ${p.codigo}`) === termo));
+        const refs = estado.pontos.filter(p => p.tipo === "referencia" && confere(`${p.nome} ${p.descricao}`));
+        const locais = estado.pontos.flatMap(p => p.locais.map(l => ({ p, l })))
+            .filter(({ p, l }) => confere(`${l.nome} ${p.nome} ${endereco(l, p)}`));
+        const cursos = porNome(locais.filter(({ l }) => l.categoria === "cursos"));
+        const servicos = porNome(locais.filter(({ l }) => ehServico(l)));
+
         let html = "";
-        if (termo) {
-            // A busca respeita a categoria escolhida nos chips
-            const filtroLocal = cat === "servicos" ? (l => SERVICOS.includes(l.categoria))
-                : ["cursos", "alimentacao"].includes(cat) ? (l => l.categoria === cat) : () => cat !== "blocos";
-            const pontos = ["todos", "blocos"].includes(cat)
-                ? estado.pontos.filter(p => norm(`${p.codigo} ${p.nome} ${p.descricao}`).includes(termo) || norm(`bloco ${p.codigo}`) === termo) : [];
-            const achados = locais.filter(({ p, l }) => filtroLocal(l) && (norm(`${l.nome} ${l.endereco}`).includes(termo) || norm(p.nome).includes(termo)));
-            if (pontos.length) html += `<p class="rotulo gps-grupo">Blocos e pontos</p>` + ordenarPorDistancia(pontos).map(itemPonto).join("");
-            if (achados.length) html += `<p class="rotulo gps-grupo">Cursos e serviços</p>` + achados.map(({ p, l }) => itemLocal(p, l)).join("");
-            if (!html) html = `<p class="gps-vazio">Nada encontrado para “${esc(estado.busca)}”.</p>`;
-        } else if (cat === "todos" || cat === "blocos") {
-            const blocos = estado.pontos.filter(p => p.tipo === "bloco");
-            const refs = estado.pontos.filter(p => p.tipo === "referencia");
-            html = `<p class="rotulo gps-grupo">Blocos</p>` + ordenarPorDistancia(blocos).map(itemPonto).join("");
-            if (cat === "todos") html += `<p class="rotulo gps-grupo">Pontos de referência</p>` + ordenarPorDistancia(refs).map(itemPonto).join("");
-        } else {
-            const filtro = cat === "servicos" ? (l => SERVICOS.includes(l.categoria)) : (l => l.categoria === cat);
+        if (cat === "todos" || cat === "blocos") {
+            html += grupo("Blocos", porDistancia(blocos).map(itemPonto).join(""));
+        }
+        if (cat === "todos" || cat === "cursos") html += grupo("Cursos", cursos.map(({ p, l }) => itemLocal(p, l)).join(""));
+        if (cat === "todos" && servicos.length) html += grupo("Serviços", servicos.map(({ p, l }) => itemLocal(p, l)).join(""));
+        if (cat === "servicos") {
             const nomes = estado.dados.categorias;
             const grupos = {};
-            locais.filter(({ l }) => filtro(l)).forEach(x => { (grupos[x.l.categoria] = grupos[x.l.categoria] || []).push(x); });
-            html = Object.entries(grupos).map(([c, itens]) =>
-                `<p class="rotulo gps-grupo">${esc(nomes[c] || c)}</p>` + itens.map(({ p, l }) => itemLocal(p, l)).join("")).join("")
-                || `<p class="gps-vazio">Nenhum local nesta categoria.</p>`;
+            servicos.forEach(x => { (grupos[x.l.categoria] = grupos[x.l.categoria] || []).push(x); });
+            html += Object.keys(nomes).filter(c => grupos[c]).map(c => grupo(nomes[c], grupos[c].map(({ p, l }) => itemLocal(p, l)).join(""))).join("");
         }
-        lista.innerHTML = html;
+        if (cat === "todos" || cat === "blocos") html += grupo("Pontos de referência", porDistancia(refs).map(itemPonto).join(""));
+        lista.innerHTML = html || `<p class="gps-vazio">${termo ? `Nada encontrado para “${esc(estado.busca)}”.` : "Nenhum local nesta categoria."}</p>`;
+        // Cadeia só quando a categoria ou a busca mudam (a lista também é redesenhada a cada posição do GPS)
+        U.cascata($$(".gps-grupo > .rotulo, .gps-item", lista), { passo: 30, max: 16, recipiente: lista, assinatura: `${cat}|${termo}` });
     }
     $("#gpsLista").addEventListener("click", e => {
         const item = e.target.closest("[data-ponto]");
@@ -300,36 +303,48 @@
     function selecionar(p, local = null) {
         estado.selecionado = { ponto: p, local };
         estado.marcadores.forEach((m, id) => m.getElement().classList.toggle("selecionado", id === p.id));
-        const d = estado.posicao ? ` · a ${fmtDist(distancia([estado.posicao.lon, estado.posicao.lat], coord(p)))}` : "";
         const det = $("#gpsDetalhe");
+        const descricao = p.descricao || (p.tipo === "referencia" ? "Ponto de referência" : "Bloco do campus");
         det.innerHTML = `
-            <button type="button" class="gps-voltar" data-voltar><img class="icone" src="${CFG.icones}esquerda.svg" alt=""><span>Voltar</span></button>
+            <button type="button" class="botao-acoes gps-voltar" data-voltar aria-label="Voltar para a lista" title="Voltar">
+                <img class="icone" src="${CFG.icones}chevron-esquerda.svg" alt=""></button>
             <div class="gps-cabeca">
-                <span class="selo-bloco ${p.tipo === "referencia" ? "referencia" : ""}" aria-hidden="true">${esc(p.codigo)}</span>
-                <div class="textos"><h3>${esc(p.nome)}</h3><p>${esc(p.descricao || (p.tipo === "referencia" ? "Ponto de referência" : "Bloco do campus"))}${d}</p></div>
+                <h3>${esc(p.nome)}</h3>
+                <p>${esc(descricao)}${distanciaAte(p)}</p>
             </div>
-            <div class="gps-acoes">
-                <button type="button" class="botao botao-primario raio-10" data-rota><img class="icone" src="${CFG.icones}rota.svg" alt=""><span>Como chegar</span></button>
-                <button type="button" class="botao raio-10" data-centralizar><img class="icone" src="${CFG.icones}gps.svg" alt=""><span>Ver no mapa</span></button>
+            <div class="gps-botoes-detalhe">
+                <button type="button" class="botao botao-primario" data-rota><img class="icone" src="${CFG.icones}curva-direita.svg" alt=""><span>Como chegar</span></button>
+                <button type="button" class="botao" data-centralizar><img class="icone" src="${CFG.icones}ver-no-mapa.svg" alt=""><span>Ver no mapa</span></button>
             </div>
-            ${p.locais.length ? `<p class="rotulo">Neste ${p.tipo === "referencia" ? "local" : "bloco"}</p>
-            <ul class="gps-locais">${p.locais.map(l => `<li class="${local && l.id === local.id ? "destaque" : ""}">
-                <span>${esc(l.nome)}</span><span class="secundario">${esc([l.piso && `Piso ${l.piso}`, l.sala && `Sala ${l.sala}`].filter(Boolean).join(" · ") || estado.dados.categorias[l.categoria])}</span></li>`).join("")}</ul>` : ""}`;
-        $("#gpsLista").hidden = true;
-        det.hidden = false;
-        animar(det, [{ opacity: 0, transform: "translateX(8px)" }, { opacity: 1, transform: "none" }], { duration: 220 });
+            ${p.locais.length ? grupo(p.tipo === "referencia" ? "Neste local" : "Neste bloco",
+                p.locais.map(l => `<div class="gps-item estatico ${local && l.id === local.id ? "destaque" : ""}">
+                    <span class="gps-item-titulo">${esc(l.nome)}</span><span class="gps-item-sub">${esc(endereco(l, p, false))}</span></div>`).join("")) : ""}`;
+        const lista = $("#gpsLista");
+        if (!lista.hidden) {
+            lista.hidden = true;
+            det.hidden = false;
+            animar(det, [{ opacity: 0, transform: "translateX(12px)" }, { opacity: 1, transform: "none" }], { duration: 240 });
+        } else {
+            animar(det, [{ opacity: 0.4 }, { opacity: 1 }], { duration: 180 });
+        }
+        $(".gps-conteudo").scrollTop = 0;
+        U.cascata($$(".gps-grupo > .rotulo, .gps-item", det), { passo: 35, max: 12, atraso: 80 });
         const destaque = $(".destaque", det);
         if (destaque) destaque.scrollIntoView({ block: "nearest" });
         voarPara(p);
     }
-    function fecharDetalhe() {
+    function fecharDetalhe(animado = false) {
         estado.selecionado = null;
         estado.marcadores.forEach(m => m.getElement().classList.remove("selecionado"));
-        $("#gpsDetalhe").hidden = true;
-        $("#gpsLista").hidden = false;
+        const det = $("#gpsDetalhe"), lista = $("#gpsLista");
+        if (det.hidden) return;
+        det.hidden = true;
+        lista.hidden = false;
+        // Ao voltar do detalhe, a lista entra de novo em cadeia
+        if (animado) U.cascata($$(".gps-grupo > .rotulo, .gps-item", lista), { passo: 30, max: 16 });
     }
     $("#gpsDetalhe").addEventListener("click", e => {
-        if (e.target.closest("[data-voltar]")) { fecharDetalhe(); renderizarLista(); return; }
+        if (e.target.closest("[data-voltar]")) { fecharDetalhe(true); renderizarLista(); return; }
         if (e.target.closest("[data-centralizar]")) { voarPara(estado.selecionado.ponto); return; }
         if (e.target.closest("[data-rota]")) tracarRota(estado.selecionado.ponto);
     });
@@ -346,8 +361,9 @@
     function atualizarBotaoLocalizar() {
         const b = $("#gpsLocalizar");
         const ligado = Boolean(estado.observador !== null);
-        alternarBotao(b, ligado && estado.seguir);
-        $("span", b).textContent = !ligado ? "Minha localização" : estado.seguir ? "Seguindo você" : "Centralizar em mim";
+        alternarBotao(b, ligado);
+        b.classList.toggle("seguindo", ligado && estado.seguir);
+        b.setAttribute("aria-label", !ligado ? "Minha localização" : estado.seguir ? "Seguindo você (clique para desligar)" : "Centralizar em mim");
     }
 
     $("#gpsLocalizar").addEventListener("click", () => {
@@ -481,16 +497,73 @@
     }
 
     // ------------------------------------------------------------------
-    // Rota a pé (Mapbox Directions, perfil walking)
+    // Rota a pé (Mapbox Directions, perfil walking) com navegação passo a passo
     // ------------------------------------------------------------------
+    function iconeManobra(m) {
+        if (!m) return "seta-cima.svg";
+        if (m.type === "arrive") return "ver-no-mapa.svg";
+        const mod = m.modifier || "";
+        if (mod === "uturn") return "retorno.svg";
+        if (mod.includes("left")) return "curva-esquerda.svg";
+        if (mod.includes("right")) return "curva-direita.svg";
+        return "seta-cima.svg";
+    }
+    function mostrarNavegacao(ligar) {
+        const nav = $("#gpsNavegacao"), painel = $("#gpsPainel");
+        if (ligar === !nav.hidden) return;
+        if (ligar) {
+            painel.hidden = true;
+            nav.hidden = false;
+            $$(".gps-cartao", nav).forEach((c, i) => animar(c, [{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: i * 60 }));
+        } else {
+            nav.hidden = true;
+            painel.hidden = false;
+            animar(painel, [{ opacity: 0, transform: "translateX(-12px)" }, { opacity: 1, transform: "none" }], { duration: 260 });
+        }
+    }
+    function atualizarPasso(m, texto, dist) {
+        const icone = $("#gpsPassoIcone");
+        const novo = `${CFG.icones}${iconeManobra(m)}`;
+        const mudou = $("#gpsPassoTexto").textContent !== texto;
+        if (icone.getAttribute("src") !== novo) icone.setAttribute("src", novo);
+        $("#gpsPassoTexto").textContent = texto;
+        $("#gpsPassoDistancia").textContent = dist;
+        if (mudou) animar($(".gps-passo-textos"), [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220 });
+    }
+    function atualizarResumo(rota, metros, segundos) {
+        $("#gpsNavTitulo").textContent = `Indo para ${rota.ponto.nome}`;
+        $("#gpsNavTempo").textContent = segundos == null ? "—" : fmtTempo(segundos);
+        const chegada = segundos == null ? "" : new Date(Date.now() + segundos * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+        $("#gpsNavChegada").textContent = [chegada && `Chegada ${chegada}`, metros != null && fmtDist(metros)].filter(Boolean).join(" · ");
+    }
+    // Passo atual: "Siga em frente" até perto da próxima manobra; aí mostra a manobra
+    function passoAtual(rota) {
+        const passos = rota.passos || [];
+        if (!passos.length) return;
+        const aqui = [estado.posicao.lon, estado.posicao.lat];
+        // A próxima manobra é a primeira (depois da saída) que ainda está à frente
+        let i = 1;
+        while (i < passos.length - 1 && distancia(aqui, passos[i].maneuver.location) < 8) i++;
+        const prox = passos[i];
+        const falta = prox ? distancia(aqui, prox.maneuver.location) : distancia(aqui, coord(rota.ponto));
+        if (!prox || prox.maneuver.type === "arrive") {
+            atualizarPasso({ type: falta < 40 ? "arrive" : "" }, falta < 40 ? `Chegando a ${rota.ponto.nome}` : "Siga em frente", fmtDist(falta));
+        } else if (falta <= 35) {
+            atualizarPasso(prox.maneuver, prox.maneuver.instruction || "Vire", fmtDist(falta));
+        } else {
+            atualizarPasso(null, "Siga em frente", fmtDist(falta));
+        }
+    }
+
     async function tracarRota(destino) {
+        estado.rota = { ponto: destino, pendente: !estado.posicao };
+        atualizarResumo(estado.rota, null, null);
+        atualizarPasso(null, estado.posicao ? "Calculando a rota…" : "Procurando sua localização…", "");
+        mostrarNavegacao(true);
         if (!estado.posicao) {
             if (estado.observador === null) ligarGPS();
-            estado.rota = { ponto: destino, pendente: true };
-            toast("Ative a localização para traçar a rota. Ela aparece assim que o GPS encontrar você.");
             return;
         }
-        estado.rota = { ponto: destino };
         await atualizarRota(true);
     }
 
@@ -506,15 +579,15 @@
             return;
         }
         // Recalcula só se a pessoa andou o bastante desde o último cálculo
-        if (!forcar && rota.origem && distancia(aqui, rota.origem) < 20 && Date.now() - rota.quando < 30000) {
-            $("#gpsRotaTexto").textContent = `${rota.ponto.nome} · ${fmtDist(falta)} em linha reta`;
+        if (!forcar && rota.origem && distancia(aqui, rota.origem) < 15 && Date.now() - rota.quando < 30000) {
+            passoAtual(rota);
             return;
         }
         if (rota.buscando) return;
         rota.buscando = true;
         try {
             const url = `https://api.mapbox.com/directions/v5/mapbox/walking/${aqui.join(",")};${alvo.join(",")}`
-                + `?geometries=geojson&overview=full&language=pt-BR&access_token=${encodeURIComponent(CFG.token)}`;
+                + `?geometries=geojson&overview=full&steps=true&language=pt-BR&access_token=${encodeURIComponent(CFG.token)}`;
             const resp = await fetch(url);
             const dados = await resp.json();
             if (estado.rota !== rota) return;
@@ -523,20 +596,23 @@
             rota.origem = aqui;
             rota.quando = Date.now();
             rota.geometria = { type: "Feature", geometry: r.geometry };
+            rota.passos = (r.legs && r.legs[0] && r.legs[0].steps) || [];
             estado.mapa.getSource("rota") && estado.mapa.getSource("rota").setData(rota.geometria);
-            $("#gpsRotaTexto").textContent = `${rota.ponto.nome} · ${fmtDist(r.distance)} · ${fmtTempo(r.duration)} a pé`;
-            const caixa = $("#gpsRota");
-            if (caixa.hidden) { caixa.hidden = false; animar(caixa, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 240 }); }
+            atualizarResumo(rota, r.distance, r.duration);
+            passoAtual(rota);
             if (forcar) {
                 const coords = r.geometry.coordinates;
                 const lons = coords.map(c => c[0]), lats = coords.map(c => c[1]);
                 estado.seguir = false;
                 atualizarBotaoLocalizar();
                 estado.mapa.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
-                    { padding: { top: 90, bottom: 110, left: 60, right: 60 }, pitch: estado.tres_d ? 50 : 0, duration: semMovimento() ? 0 : 1200, maxZoom: 18.5 });
+                    { padding: { top: 240, bottom: 80, left: 400, right: 100 }, pitch: estado.tres_d ? 50 : 0, duration: semMovimento() ? 0 : 1200, maxZoom: 18.5 });
             }
         } catch (_) {
-            if (forcar) toast("Não foi possível calcular a rota agora.", "erro");
+            if (forcar) {
+                toast("Não foi possível calcular a rota agora.", "erro");
+                atualizarPasso(null, "Rota indisponível", `${fmtDist(falta)} em linha reta`);
+            }
         } finally {
             rota.buscando = false;
         }
@@ -544,19 +620,22 @@
 
     function limparRota() {
         estado.rota = null;
-        $("#gpsRota").hidden = true;
+        mostrarNavegacao(false);
         const fonte = estado.mapa && estado.mapa.getSource("rota");
         if (fonte) fonte.setData({ type: "FeatureCollection", features: [] });
     }
     $("#gpsRotaFechar").addEventListener("click", limparRota);
 
     // ------------------------------------------------------------------
-    // Controles: 3D, satélite, campus e ajuste dos pontos
+    // Controles: camadas (satélite), 3D, zoom, bússola e ajuste dos pontos
     // ------------------------------------------------------------------
     $("#gps3d").addEventListener("click", e => {
         if (!estado.mapa) return;
         estado.tres_d = !estado.tres_d;
-        alternarBotao(e.currentTarget, estado.tres_d);
+        // Como no protótipo, o ícone do 3D fica branco no estado padrão (3D ligado) e azul no 2D
+        e.currentTarget.setAttribute("aria-pressed", String(estado.tres_d));
+        trocarIcones(e.currentTarget, !estado.tres_d);
+        e.currentTarget.setAttribute("aria-label", estado.tres_d ? "3D (ligado)" : "2D (clique para voltar ao 3D)");
         try { estado.mapa.setConfigProperty("basemap", "show3dObjects", estado.tres_d); } catch (_) { /* estilo carregando */ }
         estado.mapa.easeTo({ pitch: estado.tres_d ? 58 : 0, duration: semMovimento() ? 0 : 800 });
     });
@@ -566,13 +645,16 @@
         alternarBotao(e.currentTarget, estado.satelite);
         estado.mapa.setStyle(estado.satelite ? ESTILO.satelite : ESTILO.mapa, { config: configEstilo() });
     });
-    $("#gpsCampus").addEventListener("click", () => { if (estado.mapa) verCampus(); });
+    $("#gpsZoomMais").addEventListener("click", () => estado.mapa && estado.mapa.zoomIn({ duration: semMovimento() ? 0 : 300 }));
+    $("#gpsZoomMenos").addEventListener("click", () => estado.mapa && estado.mapa.zoomOut({ duration: semMovimento() ? 0 : 300 }));
+    $("#gpsBussola").addEventListener("click", () => estado.mapa && estado.mapa.easeTo({ bearing: 0, duration: semMovimento() ? 0 : 600 }));
+    $("#gpsBussola").addEventListener("dblclick", () => { if (estado.mapa) verCampus(); });
 
     $("#gpsAjustar").addEventListener("click", e => {
         estado.ajustando = !estado.ajustando;
         alternarBotao(e.currentTarget, estado.ajustando);
-        $("span", e.currentTarget).textContent = estado.ajustando ? "Concluir ajuste" : "Ajustar pontos";
-        $(".gps-mapa").classList.toggle("ajustando", estado.ajustando);
+        e.currentTarget.setAttribute("aria-label", estado.ajustando ? "Concluir ajuste" : "Ajustar pontos");
+        $("#gps").classList.toggle("ajustando", estado.ajustando);
         estado.marcadores.forEach(m => m.setDraggable(estado.ajustando));
         if (estado.ajustando) toast("Arraste os pinos até o local certo de cada bloco. A posição é salva ao soltar.");
     });
@@ -592,6 +674,15 @@
         }
     }
 
-    window.SIMPA_GPS = { abrir, buscar };
+    // Usado pelo Atlas: abre a tela no ponto pedido e, se for o caso, traça a rota
+    async function focar(codigo, comRota = false) {
+        await abrir();
+        const p = estado.pontos.find(x => x.codigo === codigo);
+        if (!p) return;
+        selecionar(p);
+        if (comRota) tracarRota(p);
+    }
+
+    window.SIMPA_GPS = { abrir, buscar, focar };
     if (location.hash === "#mapa" || location.hash === "#gps") abrir();
 })();

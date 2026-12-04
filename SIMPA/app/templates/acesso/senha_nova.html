@@ -1,0 +1,26 @@
+{% extends "acesso/base.html" %}
+{% block titulo %}Nova senha{% endblock %}
+{% block cabecalho %}Nova senha{% endblock %}
+{% block conteudo %}
+    {% if validlink %}
+        <form method="post" novalidate>
+            {% csrf_token %}
+            <div class="campo">
+                <label class="rotulo" for="id_new_password1">Nova senha</label>
+                <input class="entrada" id="id_new_password1" name="new_password1" type="password" autocomplete="new-password"
+                       placeholder="Crie uma senha" required autofocus {% if form.new_password1.errors %}aria-invalid="true"{% endif %}>
+                {% for e in form.new_password1.errors %}<p class="erro-campo">{{ e }}</p>{% endfor %}
+            </div>
+            <div class="campo">
+                <label class="rotulo" for="id_new_password2">Confirme a senha</label>
+                <input class="entrada" id="id_new_password2" name="new_password2" type="password" autocomplete="new-password"
+                       placeholder="Repita a senha" required {% if form.new_password2.errors %}aria-invalid="true"{% endif %}>
+                {% for e in form.new_password2.errors %}<p class="erro-campo">{{ e }}</p>{% endfor %}
+            </div>
+            <button class="botao botao-primario" type="submit"><span>Salvar senha</span></button>
+        </form>
+    {% else %}
+        <p class="aviso erro" role="alert">Este link de recuperação é inválido ou já foi usado. Peça um novo.</p>
+        <a class="botao botao-primario" href="{% url 'senha_esqueci' %}"><span>Pedir um novo link</span></a>
+    {% endif %}
+{% endblock %}

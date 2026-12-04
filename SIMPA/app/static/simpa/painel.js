@@ -50,6 +50,27 @@
         if (!alvo || semMovimento() || !alvo.animate) return null;
         return alvo.animate(quadros, { duration: MOV.medio, easing: MOV.saida, fill: "backwards", ...opcoes });
     }
+    // Animação em cadeia (a mesma da lista de membros): cada item sobe e aparece um pouco depois do anterior.
+    // Com "assinatura", só anima quando o conteúdo da lista muda (não a cada redesenho).
+    function cascata(itens, { y = 10, passo = 40, max = 14, duracao = 340, atraso = 0, recipiente = null, assinatura = null } = {}) {
+        if (recipiente && assinatura !== null) {
+            if (recipiente.dataset.cascata === assinatura) return;
+            recipiente.dataset.cascata = assinatura;
+        }
+        if (semMovimento()) return;
+        [...itens].forEach((el, i) => animar(el, [{ opacity: 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: "none" }],
+            { duration: duracao, delay: atraso + Math.min(i, max) * passo }));
+    }
+    // Listas que são redesenhadas com frequência (ex.: item ativo mudou): a cadeia roda na primeira vez
+    // e, depois, só nos itens novos. "chave" diz qual atributo identifica cada item.
+    const vistosPorLista = new WeakMap();
+    function cascataNovos(recipiente, chave, opcoes = {}) {
+        const itens = [...recipiente.children].filter(el => el.dataset && el.dataset[chave] !== undefined);
+        const vistos = vistosPorLista.get(recipiente);
+        const novos = vistos ? itens.filter(el => !vistos.has(el.dataset[chave])) : itens;
+        vistosPorLista.set(recipiente, new Set(itens.map(el => el.dataset[chave])));
+        cascata(novos, opcoes);
+    }
     const suavizar = t => 1 - Math.pow(1 - t, 3);
     // Interpola um valor de 0 a 1 quadro a quadro (usado na rosca e nos números)
     function interpolar(duracao, aCadaQuadro, atraso = 0) {
@@ -83,16 +104,38 @@
     const QUADROS_MENU = [{ opacity: 0, transform: "translateY(-6px) scale(0.98)" }, { opacity: 1, transform: "none" }];
     const QUADROS_MENU_SAIDA = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px) scale(0.98)" }];
 
+    // Mensagens de registro: selo de status (Azul = concluído, Vermelho = erro, Cinza-claro = aviso),
+    // texto e "Fechar"; somem sozinhas depois de alguns segundos (pausa com o mouse em cima)
+    const SELOS_TOAST = {
+        sucesso: '<path d="M13.333 4 6 11.333 2.667 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+        erro: '<path d="M8 3.5v5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="12.25" r="1.15" fill="currentColor"/>',
+        info: '<path d="M8 7v5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="3.75" r="1.15" fill="currentColor"/>',
+    };
+    const ICONES_TOAST = (document.querySelector('link[rel="stylesheet"][href*="painel.css"]') || { getAttribute: () => "" }).getAttribute("href").replace(/painel\.css.*$/, "icons/");
     function toast(msg, tipo = "info") {
+        if (!SELOS_TOAST[tipo]) tipo = "info";
         const t = document.createElement("div");
         t.className = `toast ${tipo}`;
-        t.textContent = msg;
+        t.setAttribute("role", tipo === "erro" ? "alert" : "status");
+        t.innerHTML = `<span class="toast-selo" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none">${SELOS_TOAST[tipo]}</svg></span>
+            <span class="toast-texto"></span>
+            <button class="botao-fechar" type="button" aria-label="Fechar mensagem"><img class="icone" src="${ICONES_TOAST}fechar.svg" alt=""></button>`;
+        $(".toast-texto", t).textContent = msg;
         $("#toasts").appendChild(t);
         animar(t, [{ opacity: 0, transform: "translateY(12px) scale(0.98)" }, { opacity: 1, transform: "none" }], { duration: 260 });
-        setTimeout(() => {
+        let restante = tipo === "erro" ? 6000 : 4000, inicio = Date.now(), timer = null;
+        const fechar = () => {
+            clearTimeout(timer);
+            if (t._fechando) return;
+            t._fechando = true;
             const saida = animar(t, [{ opacity: 1 }, { opacity: 0, transform: "translateX(16px)" }], { duration: 200, easing: MOV.entrada, fill: "forwards" });
             saida ? (saida.onfinish = () => t.remove()) : t.remove();
-        }, 4000);
+        };
+        const agendar = () => { inicio = Date.now(); timer = setTimeout(fechar, restante); };
+        t.addEventListener("mouseenter", () => { clearTimeout(timer); restante -= Date.now() - inicio; });
+        t.addEventListener("mouseleave", () => { restante = Math.max(restante, 1500); agendar(); });
+        $(".botao-fechar", t).addEventListener("click", fechar);
+        agendar();
     }
 
     async function api(url, opcoes = {}) {
@@ -194,15 +237,18 @@
     // ------------------------------------------------------------------
     // Navegação entre seções
     // ------------------------------------------------------------------
-    // Módulos do trilho: Início (Dashboard, Alunos e Intervenções no painel lateral) e Mapa.
-    const SECOES = ["dashboard", "alunos", "intervencoes", "mapa"];
+    // Módulos do trilho: Início (Dashboard, Alunos e Intervenções no painel lateral),
+    // Social (comunidades) e Mapa. O endereço pode trazer detalhes: #social/<comunidade>/<publicação>.
+    const SECOES = ["dashboard", "alunos", "intervencoes", "social", "explorar", "atlas", "mapa"];
     const SECOES_INICIO = ["dashboard", "alunos", "intervencoes"];
     let ultimaSecaoInicio = "dashboard";
-    function irPara(secao) {
+    function irPara(endereco) {
+        const [inicio, ...detalhes] = String(endereco || "").split("/");
+        let secao = inicio;
         if (secao === "gps") secao = "mapa";  // endereço antigo
         if (!SECOES.includes(secao)) secao = "dashboard";
         estado.secao = secao;
-        const modulo = secao === "mapa" ? "mapa" : "inicio";
+        const modulo = ["mapa", "atlas"].includes(secao) ? secao : ["social", "explorar"].includes(secao) ? "social" : "inicio";
         if (modulo === "inicio") ultimaSecaoInicio = secao;
         $$(".trilho-item[data-modulo]").forEach(item => {
             const ativo = item.dataset.modulo === modulo;
@@ -211,25 +257,30 @@
             const img = $("img[data-icone]", item);
             if (img) img.src = ativo ? img.dataset.iconeAtivo : img.dataset.icone;
         });
-        // No Mapa o painel lateral fica vazio e o cabeçalho não tem a pesquisa (protótipo)
+        // Cada módulo mostra o seu painel lateral; no Mapa ele fica vazio e o cabeçalho não tem a pesquisa
+        $("#app").dataset.modulo = modulo;
         $("#app").classList.toggle("modulo-mapa", modulo === "mapa");
+        $("#app").classList.toggle("modulo-atlas", modulo === "atlas");
         $$("[data-secao-conteudo]").forEach(s => {
             const visivel = s.dataset.secaoConteudo === secao;
             if (visivel && s.hidden) animar(s, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 280 });
             s.hidden = !visivel;
         });
-        $$(".painel-nav a").forEach(a => {
+        $$('.painel-nav[data-nav="inicio"] a').forEach(a => {
             const ativo = a.dataset.secao === secao;
             a.classList.toggle("ativo", ativo);
             a.toggleAttribute("aria-current", ativo);
             const img = $("img", a);
             if (img.dataset.icone) img.src = ativo ? img.dataset.iconeAtivo : img.dataset.icone;
         });
-        document.title = `SIMPA — ${{ dashboard: "Dashboard", alunos: "Alunos", intervencoes: "Intervenções", mapa: "Mapa do campus" }[secao]}`;
+        document.title = `SIMPA — ${{ dashboard: "Dashboard", alunos: "Alunos", intervencoes: "Intervenções", social: "Comunidades", explorar: "Explorar comunidades", atlas: "Atlas", mapa: "Mapa do campus" }[secao]}`;
         if (secao === "dashboard") desenharGraficos(true);
         if (secao === "alunos" && !estado.lista) carregarAlunos();
         if (secao === "intervencoes") carregarIntervencoes();
         if (secao === "mapa" && window.SIMPA_GPS) window.SIMPA_GPS.abrir();
+        if (secao === "social" && window.SIMPA_SOCIAL) window.SIMPA_SOCIAL.abrir(detalhes);
+        if (secao === "explorar" && window.SIMPA_SOCIAL) window.SIMPA_SOCIAL.explorar();
+        if (secao === "atlas" && window.SIMPA_ATLAS) window.SIMPA_ATLAS.abrir(detalhes);
     }
     window.addEventListener("hashchange", () => irPara(location.hash.slice(1)));
     // "Início" no trilho volta para a última tela aberta do Início
@@ -250,8 +301,6 @@
 
     $$("[data-em-breve]").forEach(b => b.addEventListener("click", () =>
         toast(`O módulo ${b.dataset.emBreve} ainda está em desenvolvimento.`)));
-    $$("[data-atlas]").forEach(b => b.addEventListener("click", () =>
-        toast(`O assistente Atlas ainda não está disponível. Em breve ele explicará o gráfico de ${b.dataset.atlas}.`)));
 
     // ------------------------------------------------------------------
     // Menus suspensos
@@ -812,9 +861,10 @@
 
     // Entrada escalonada das linhas (só as primeiras, para listas longas não demorarem)
     function animarLinhas(container) {
-        $$(":scope > .tabela-linha", container).forEach((linha, i) => {
-            const atraso = 25 * Math.min(i, 12);
-            animar(linha, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: atraso });
+        const linhas = $$(":scope > .tabela-linha", container);
+        cascata(linhas, { passo: 35, max: 12 });
+        linhas.forEach((linha, i) => {
+            const atraso = 35 * Math.min(i, 12);
             const barra = $(".barra-risco > i", linha);
             if (barra) animar(barra, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 650, delay: 120 + atraso });
         });
@@ -903,7 +953,7 @@
     async function capturarImagem(alvo, formato) {
         await carregarScript(window.SIMPA_VENDOR.htmlToImage);
         const opcoes = { backgroundColor: COR.noite, pixelRatio: 2, cacheBust: true,
-            filter: n => !(n.classList && (n.classList.contains("botao-atlas") || n.classList.contains("opcoes") || n.classList.contains("zona-soltar"))) };
+            filter: n => !(n.classList && (n.classList.contains("opcoes") || n.classList.contains("zona-soltar"))) };
         const gerar = formato === "jpeg" ? window.htmlToImage.toJpeg : window.htmlToImage.toPng;
         try {
             return await gerar(alvo, { ...opcoes, quality: 0.95 });
@@ -1044,7 +1094,10 @@
         clearTimeout(atrasoBusca);
         atrasoBusca = setTimeout(() => {
             // Na tela GPS, a pesquisa do cabeçalho busca blocos, cursos e serviços do campus.
+            if (["social", "explorar"].includes(estado.secao) && window.SIMPA_SOCIAL) { window.SIMPA_SOCIAL.buscar(e.target.value.trim()); return; }
             if (estado.secao === "mapa" && window.SIMPA_GPS) { window.SIMPA_GPS.buscar(e.target.value.trim()); return; }
+            // Pergunta para o Atlas: espera o Enter em vez de filtrar alunos
+            if (PERGUNTA.test(e.target.value.trim()) && !["alunos", "intervencoes"].includes(estado.secao)) return;
             estado.busca = e.target.value.trim();
             // Em Intervenções a pesquisa filtra os dois quadros; nas demais telas, leva para Alunos.
             if (estado.busca && !["alunos", "intervencoes"].includes(estado.secao)) location.hash = "alunos";
@@ -1052,8 +1105,56 @@
             if (intervencoesCarregadas) carregarIntervencoes();
         }, 250);
     });
+    // "Pesquise ou pergunte ao Atlas": perguntas (com "?" ou que começam como pergunta) vão para o Atlas.
+    const PERGUNTA = /\?\s*$|^(como|qual|quais|quem|onde|quando|por ?que|o que|quanto|analise|fa[cç]a|me (diga|mostre|ajude)|explique)\b/i;
     $("#pesquisa").addEventListener("keydown", e => {
-        if (e.key === "Enter" && !["alunos", "intervencoes", "mapa"].includes(estado.secao)) location.hash = "alunos";
+        if (e.key !== "Enter") return;
+        const texto = e.target.value.trim();
+        if (texto && PERGUNTA.test(texto) && window.SIMPA_ATLAS) {
+            e.preventDefault();
+            clearTimeout(atrasoBusca);
+            e.target.value = "";
+            if (estado.busca) { estado.busca = ""; carregarAlunos(); if (intervencoesCarregadas) carregarIntervencoes(); }
+            location.hash = "atlas";
+            window.SIMPA_ATLAS.perguntar(texto);
+            return;
+        }
+        if (!["alunos", "intervencoes", "social", "mapa"].includes(estado.secao)) location.hash = "alunos";
+    });
+
+    // ------------------------------------------------------------------
+    // "Pergunte ao Atlas" (menu ⋮ de cada gráfico do Dashboard)
+    // ------------------------------------------------------------------
+    const rotuloSelecao = id => { const s = $(`#${id}`); return s ? s.options[s.selectedIndex].text : ""; };
+    function perguntaDoGrafico(grafico) {
+        const curso = estado.curso ? ` do curso de ${estado.curso}` : "";
+        const minus = t => t.charAt(0).toLowerCase() + t.slice(1);
+        switch (grafico) {
+            case "distribuicao":
+                return `Analise o gráfico de distribuição de ${minus(rotuloSelecao("distX"))} dos alunos${curso}: como eles estão distribuídos e o que isso indica sobre o risco de evasão?`;
+            case "proporcao":
+                return `Analise a proporção de alunos por ${$("#proporcaoDados").value === "curso" ? "curso" : "nível de risco"}${curso}. Quais grupos pedem mais atenção?`;
+            case "histograma":
+                return `Analise o histograma de ${minus(rotuloSelecao("histX"))} dos alunos${curso}: onde eles se concentram e quais faixas preocupam?`;
+            case "correlacao":
+                return `Analise a correlação entre ${minus(rotuloSelecao("corrX"))} e ${minus(rotuloSelecao("corrY"))} dos alunos${curso}. O que ela sugere para as intervenções?`;
+        }
+        return "";
+    }
+    document.addEventListener("click", e => {
+        const botao = e.target.closest("[data-acoes-grafico]");
+        if (botao) {
+            e.stopPropagation();
+            abrirMenu(botao, botao.parentElement.querySelector(".menu-grafico"));
+            return;
+        }
+        const opcao = e.target.closest("[data-perguntar-atlas]");
+        if (!opcao) return;
+        fecharMenu();
+        const pergunta = perguntaDoGrafico(opcao.dataset.perguntarAtlas);
+        if (!pergunta || !window.SIMPA_ATLAS) return;
+        location.hash = "atlas";
+        window.SIMPA_ATLAS.perguntar(pergunta);
     });
 
     $("#sincronizar").addEventListener("click", async e => {
@@ -1112,7 +1213,7 @@
             lista.innerHTML = alertas.length
                 ? alertas.map(a => `<li class="${esc(a.gravidade)}"><span>${esc(a.texto)}</span></li>`).join("")
                 : `<li class="neutro"><span>Sem alertas</span></li>`;
-            $$("li", lista).forEach((li, i) => animar(li, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 240, delay: 40 * i }));
+            cascata($$("li", lista));
         } catch (_) {
             if (id === requisicaoRisco) lista.innerHTML = `<li class="critico"><span>Não foi possível carregar a análise de risco.</span></li>`;
         }
@@ -1466,15 +1567,9 @@
     }
 
     function mostrarZonaSoltar(q) {
-        const zona = zonaDoQuadro(q), corpo = zona.parentElement;
-        let topo = 0;
-        // Em EM INTERVENÇÃO a área fica abaixo das linhas, se couber; em SEUS ALUNOS cobre a lista.
-        const linhas = q === "ativos" ? $$(":scope > .tabela-linha", linhasQuadro(q)) : [];
-        if (linhas.length) {
-            const fim = linhas[linhas.length - 1].getBoundingClientRect().bottom - corpo.getBoundingClientRect().top + 16;
-            topo = corpo.clientHeight - fim >= 140 ? fim : 0;
-        }
-        zona.style.top = `${topo}px`;
+        // A área cobre toda a lista do quadro de destino, com fundo translúcido (protótipo)
+        const zona = zonaDoQuadro(q);
+        zona.style.top = "0px";
         mostrar(zona, [{ opacity: 0, transform: "scale(0.98)" }, { opacity: 1, transform: "none" }]);
     }
 
@@ -1573,6 +1668,8 @@
                 </span>
                 <span class="selo ${CLASSE_STATUS[a.status]}"><span>${esc(a.status)}</span></span>
             </label>`).join("") : `<p class="vazio">Nenhum aluno em intervenção. Arraste alunos de SEUS ALUNOS até EM INTERVENÇÃO para registrar a intervenção deles aqui.</p>`;
+        cascata($$("#itensAlunosIntervencao > .item-aluno"), { passo: 35, max: 8, recipiente: $("#itensAlunosIntervencao"),
+            assinatura: alunosDoModal.map(a => a.id).join(",") });
         atualizarEscolhidos();
     }
 
@@ -1599,6 +1696,7 @@
         definirPrazo((existente && existente.prazo) || hojeMais(30));
         alunosDoModal = QUADROS.ativos.lista ? QUADROS.ativos.lista.resultados.slice() : [];
         preSelecionar(ids);
+        delete $("#itensAlunosIntervencao").dataset.cascata;
         renderizarAlunosDoModal();
         abrirModal("#modalIntervencao");
         $("#escolherAlunos").focus();
@@ -1754,7 +1852,8 @@
     });
 
     // Utilidades compartilhadas com a tela GPS (gps.js)
-    window.SIMPA_UTIL = { $, $$, esc, toast, api, csrf, animar, mostrar, ocultar, semMovimento, trocarIcones, MOV };
+    window.SIMPA_UTIL = { $, $$, esc, toast, api, csrf, animar, cascata, cascataNovos, mostrar, ocultar, semMovimento, trocarIcones, MOV,
+        abrirMenu, fecharMenu, abrirModal, fecharModais, aprimorarSelecao, estado };
 
     // ------------------------------------------------------------------
     // Inicialização

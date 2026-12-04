@@ -130,3 +130,173 @@ class LogNotificacaoWhatsApp(models.Model):
         ordering = ["-criado_em"]
         verbose_name = "Log de Notificação WhatsApp"
         verbose_name_plural = "Logs de Notificações WhatsApp"
+
+
+# ---------------------------------------------------------------------------
+# Social → Comunidades (protótipo do Figma): canais por curso com publicações,
+# enquetes, curtidas e comentários.
+# ---------------------------------------------------------------------------
+class Comunidade(models.Model):
+    nome = models.CharField(max_length=120, unique=True)
+    descricao = models.CharField(max_length=255, blank=True, default="")
+    # Quando preenchido, os estudantes desse curso aparecem como membros
+    curso = models.CharField(max_length=150, blank=True, default="")
+    criada_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    criada_em = models.DateTimeField(auto_now_add=True)
+    # Identidade visual (opcional): sem arquivo, o painel usa o gradiente azul e um ícone padrão
+    banner = models.FileField(upload_to="comunidades/banners/", blank=True, default="")
+    icone = models.FileField(upload_to="comunidades/icones/", blank=True, default="")
+    # Comunidade oficial do curso (selo de verificado)
+    verificada = models.BooleanField(default=True)
+    # Cor do banner e do ícone padrão (Explorar e cartão da comunidade)
+    CORES = [("azul", "Azul"), ("vermelho", "Vermelho"), ("roxo", "Roxo")]
+    cor = models.CharField(max_length=20, choices=CORES, default="azul")
+    # Canais oficiais do curso (botões do cartão da comunidade)
+    instagram = models.URLField(max_length=300, blank=True, default="")
+    whatsapp = models.URLField(max_length=300, blank=True, default="")
+
+    def __str__(self):
+        return self.nome
+
+    class Meta:
+        ordering = ["nome"]
+        verbose_name = "Comunidade"
+        verbose_name_plural = "Comunidades"
+
+
+class AdministradorComunidade(models.Model):
+    """Professores/equipe que administram a comunidade (lista ADMINISTRADORES)."""
+    comunidade = models.ForeignKey(Comunidade, on_delete=models.CASCADE, related_name="administradores")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="comunidades_administradas")
+    papel = models.CharField(max_length=60, blank=True, default="Professor")
+    adicionado_em = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user} em {self.comunidade}"
+
+    class Meta:
+        ordering = ["adicionado_em"]
+        verbose_name = "Administrador de comunidade"
+        verbose_name_plural = "Administradores de comunidades"
+        constraints = [models.UniqueConstraint(fields=["comunidade", "user"], name="admin_unico_por_comunidade")]
+
+
+class Postagem(models.Model):
+    comunidade = models.ForeignKey(Comunidade, on_delete=models.CASCADE, related_name="postagens")
+    autor = models.ForeignKey(User, on_delete=models.CASCADE, related_name="postagens")
+    texto = models.TextField(blank=True, default="")
+    link = models.URLField(max_length=500, blank=True, default="")
+    # Enquete: a pergunta é o próprio texto; as opções ficam em OpcaoEnquete
+    eh_enquete = models.BooleanField(default=False)
+    # Enquete com prazo: depois disso não aceita votos (vazio = sem prazo)
+    encerra_em = models.DateTimeField(null=True, blank=True)
+    CANAIS = [("geral", "Geral"), ("eventos", "Eventos")]
+    canal = models.CharField(max_length=20, choices=CANAIS, default="geral", db_index=True)
+    imagem = models.FileField(upload_to="comunidades/postagens/", blank=True, default="")
+    criada_em = models.DateTimeField(auto_now_add=True)
+    editada_em = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.autor} em {self.comunidade}: {self.texto[:40]}"
+
+    class Meta:
+        ordering = ["-criada_em"]
+        verbose_name = "Postagem"
+        verbose_name_plural = "Postagens"
+
+
+class MembroComunidade(models.Model):
+    """Estudantes adicionados à mão ("Adicionar membros"), além dos do curso vinculado."""
+    comunidade = models.ForeignKey(Comunidade, on_delete=models.CASCADE, related_name="membros_extras")
+    estudante = models.ForeignKey("estudantes.Estudante", on_delete=models.CASCADE, related_name="comunidades")
+    adicionado_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    adicionado_em = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.estudante} em {self.comunidade}"
+
+    class Meta:
+        ordering = ["adicionado_em"]
+        verbose_name = "Membro de comunidade"
+        verbose_name_plural = "Membros de comunidades"
+        constraints = [models.UniqueConstraint(fields=["comunidade", "estudante"], name="membro_unico_por_comunidade")]
+
+
+class ParticipanteComunidade(models.Model):
+    """Contas (alunos, monitores, equipe) que entraram pela seção Explorar."""
+    comunidade = models.ForeignKey(Comunidade, on_delete=models.CASCADE, related_name="participantes")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="comunidades_social")
+    entrou_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["entrou_em"]
+        verbose_name = "Participante de comunidade"
+        verbose_name_plural = "Participantes de comunidades"
+        constraints = [models.UniqueConstraint(fields=["comunidade", "user"], name="participante_unico")]
+
+
+class PedidoEntrada(models.Model):
+    """"Pedir para entrar": aguarda um administrador da comunidade ou a equipe aceitar."""
+    comunidade = models.ForeignKey(Comunidade, on_delete=models.CASCADE, related_name="pedidos")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["criado_em"]
+        verbose_name = "Pedido para entrar"
+        verbose_name_plural = "Pedidos para entrar"
+        constraints = [models.UniqueConstraint(fields=["comunidade", "user"], name="pedido_unico")]
+
+
+class PostagemOculta(models.Model):
+    """"Ocultar publicação": some só para quem ocultou."""
+    postagem = models.ForeignKey("Postagem", on_delete=models.CASCADE, related_name="ocultacoes")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    ocultada_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["postagem", "user"], name="ocultar_uma_vez")]
+
+
+class OpcaoEnquete(models.Model):
+    postagem = models.ForeignKey(Postagem, on_delete=models.CASCADE, related_name="opcoes")
+    texto = models.CharField(max_length=120)
+    ordem = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return self.texto
+
+    class Meta:
+        ordering = ["ordem", "id"]
+
+
+class VotoEnquete(models.Model):
+    postagem = models.ForeignKey(Postagem, on_delete=models.CASCADE, related_name="votos")
+    opcao = models.ForeignKey(OpcaoEnquete, on_delete=models.CASCADE, related_name="votos")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["postagem", "user"], name="um_voto_por_enquete")]
+
+
+class Curtida(models.Model):
+    postagem = models.ForeignKey(Postagem, on_delete=models.CASCADE, related_name="curtidas")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    criada_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["postagem", "user"], name="uma_curtida_por_usuario")]
+
+
+class Comentario(models.Model):
+    postagem = models.ForeignKey(Postagem, on_delete=models.CASCADE, related_name="comentarios")
+    autor = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    # Resposta a outro comentário (um nível, como no protótipo)
+    resposta_a = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="respostas")
+    texto = models.TextField()
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["criado_em"]
+        verbose_name = "Comentário"
+        verbose_name_plural = "Comentários"
