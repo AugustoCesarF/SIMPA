@@ -1,5 +1,8 @@
+from pathlib import Path
+
 
 from django.conf import settings
+from django.contrib.auth.decorators import login_required
 from django.urls import path
 from django.shortcuts import render
 from . import views
@@ -7,7 +10,7 @@ from .models import Intervencao
 
 
 def login_original(request):
-    return render(request, "login.html")
+    return render(request, "login.html")  # tela antiga (FastAPI), mantida só como referência
 
 
 def _usuario_contexto(request):
@@ -33,12 +36,21 @@ QUADROS_INTERVENCAO = [
 ]
 
 
+from config.contexto import versao_estaticos as _versao
+
+
+def _versao_estaticos():
+    return _versao()
+
+
+@login_required  # sem sessão, o usuário é direcionado para a tela de Login (LOGIN_URL)
 def dashboard_original(request):
     return render(request, "dashboard.html", {
         "usuario": _usuario_contexto(request),
         "quadros_intervencao": QUADROS_INTERVENCAO,
         "tipos_intervencao": Intervencao.TIPOS,
         "mapbox": {"token": settings.MAPBOX_TOKEN, "versao": settings.MAPBOX_GL_VERSAO},
+        "versao_estaticos": _versao_estaticos(),
     })
 
 
@@ -55,7 +67,6 @@ urlpatterns = [
     path("", dashboard_original, name="home"),
     path("dashboard/", dashboard_original, name="dashboard"),
     path("dashboard-original/", dashboard_legado, name="dashboard_original"),
-    path("login/", login_original, name="login"),
     path("login-original/", login_original, name="login_original"),
     path("painel-aluno/", painel_aluno_original, name="painel_aluno"),
 

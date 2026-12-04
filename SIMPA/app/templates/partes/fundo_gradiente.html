@@ -1,0 +1,23 @@
+<!-- Plano de fundo animado (Painel e telas de acesso): gradiente "sheen" do Gradient Lab (backgrounds.supply), em tons Noite, Grafite e Cinza-escuro.
+     Sem internet, fica o gradiente em CSS do .fundo-gradiente; com "reduzir movimento", o gradiente para.
+     O posicionamento também vai inline: assim o fundo nunca vira uma caixa solta, mesmo com um CSS antigo no cache. -->
+<div class="fundo-gradiente" aria-hidden="true" style="position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden">
+    <iframe id="fundoGradiente" tabindex="-1" title="Plano de fundo" loading="eager" referrerpolicy="no-referrer" style="width:100%;height:100%;border:0;display:block"
+            data-animado="https://backgrounds.supply/gradient-lab/embed#s=eyJtIjoic2hlZW4iLCJjIjpbIiMxOTFjMWUiLCIjMWUyMTIzIiwiIzJkMzEzMyIsIiNjOGYxY2QiLCIjMDAwMDAwIiwiIzAwMDAwMCIsIiMwMDAwMDAiLCIjMDAwMDAwIl0sIm8iOltbMC4yNjQ1OTUwNTEyMjYyMDU0NywwLjA3ODcyMjAwMDU3MjEyNzAzXSxbLTAuMDY0ODM3NDAzOTE2ODQwNCwwLjMwMjM3NTM1NjE1MDY5MjddLFstMC4yMzUwMDc4MjQ5MzU4Nzg5MywtMC4wOTg3Mzk1NDUyNTA1MDY1N10sWzAuMTE2MDk1NDQwMjUwOTcwNywtMC4zMjE1NTI4MDY1NTI2ODAzXSxbMCwwXSxbMCwwXSxbMCwwXSxbMCwwXV0sIm4iOjMsImIiOjEuMDUsImsiOjEuMDIsInMiOjEuMDUsImciOjAuMDE0LCJwIjp7InVfYW5nbGUiOjYwLCJ1X3NvZnQiOjAuOSwidV9zaGVlbiI6MC43LCJ1X3dpZHRoIjoxLjgsInVfc3BlZWQiOjAuMjV9fQ"
+            data-parado="https://backgrounds.supply/gradient-lab/embed#s=eyJtIjoic2hlZW4iLCJjIjpbIiMxOTFjMWUiLCIjMWUyMTIzIiwiIzJkMzEzMyIsIiNjOGYxY2QiLCIjMDAwMDAwIiwiIzAwMDAwMCIsIiMwMDAwMDAiLCIjMDAwMDAwIl0sIm8iOltbMC4yNjQ1OTUwNTEyMjYyMDU0NywwLjA3ODcyMjAwMDU3MjEyNzAzXSxbLTAuMDY0ODM3NDAzOTE2ODQwNCwwLjMwMjM3NTM1NjE1MDY5MjddLFstMC4yMzUwMDc4MjQ5MzU4Nzg5MywtMC4wOTg3Mzk1NDUyNTA1MDY1N10sWzAuMTE2MDk1NDQwMjUwOTcwNywtMC4zMjE1NTI4MDY1NTI2ODAzXSxbMCwwXSxbMCwwXSxbMCwwXSxbMCwwXV0sIm4iOjMsImIiOjEuMDUsImsiOjEuMDIsInMiOjEuMDUsImciOjAuMDE0LCJwIjp7InVfYW5nbGUiOjYwLCJ1X3NvZnQiOjAuOSwidV9zaGVlbiI6MC43LCJ1X3dpZHRoIjoxLjgsInVfc3BlZWQiOjB9fQ"></iframe>
+</div>
+<script>
+(function () {
+    var f = document.getElementById("fundoGradiente");
+    var parado = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var url = parado ? f.dataset.parado : f.dataset.animado;
+    // Só troca o fundo em CSS pelo gradiente animado se o site do gradiente responder (sem internet, fica o CSS)
+    if (!window.fetch || navigator.onLine === false) return;
+    fetch(url.split("#")[0], { mode: "no-cors", cache: "no-store" })
+        .then(function () {
+            f.addEventListener("load", function () { f.classList.add("carregado"); }, { once: true });
+            f.src = url;
+        })
+        .catch(function () { f.remove(); });
+})();
+</script>

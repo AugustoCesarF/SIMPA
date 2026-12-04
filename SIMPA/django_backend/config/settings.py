@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "registros",
     "comunidade",
     "campus",
+    "atlas",
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -74,6 +75,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'config.contexto.estaticos',
             ],
         },
     },
@@ -159,11 +161,42 @@ REST_FRAMEWORK = {
 }
 
 
+# Arquivos enviados (banners, ícones e imagens da Comunidade)
+MEDIA_ROOT = Path(os.getenv("MEDIA_ROOT", BASE_DIR / "media"))
+MEDIA_URL = "/media/"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
+
 # Mapa do campus (Mapbox GL JS). O token público (pk.) fica fora do Git: defina
 # MAPBOX_TOKEN no .env ou em config/local_settings.py (ignorado pelo .gitignore).
 # Para publicar o sistema, use um token restrito à URL do site.
 MAPBOX_TOKEN = os.getenv("MAPBOX_TOKEN", "")
 MAPBOX_GL_VERSAO = "3.36.0"
+
+# Acesso: telas de login do SIMPA (protótipo "Login")
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/login/"
+# Entrar com Google (opcional): crie um "ID do cliente OAuth" (aplicativo da Web) no Google Cloud
+# com o URI de redirecionamento <endereço do site>/login/google/retorno/
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+# E-mail da recuperação de senha. Sem servidor configurado, o e-mail aparece no terminal do runserver.
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587") or 587)
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "1") == "1"
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "SIMPA <nao-responda@simpa.local>")
+
+# Atlas (agente do SIMPA) — API da OpenAI. A chave é secreta: fica só no .env do
+# servidor e nunca é enviada ao navegador. Sem chave, o Atlas responde no modo
+# simples (respostas montadas a partir dos próprios dados do SIMPA).
+# (aspas e espaços copiados junto com a chave são ignorados)
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip().strip("\"'").strip()
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-6-luna")
+# Perguntas por pessoa por dia (0 = sem limite)
+ATLAS_LIMITE_DIARIO = int(os.getenv("ATLAS_LIMITE_DIARIO", "50") or 0)
 
 # Configurações desta máquina (não versionadas)
 try:

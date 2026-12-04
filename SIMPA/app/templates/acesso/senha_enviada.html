@@ -1,0 +1,7 @@
+{% extends "acesso/base.html" %}
+{% block titulo %}Verifique o seu e-mail{% endblock %}
+{% block cabecalho %}Verifique o seu e-mail{% endblock %}
+{% block conteudo %}
+    <p class="acesso-texto">Se o e-mail informado estiver cadastrado no SIMPA, você vai receber em instantes um link para criar uma nova senha. Confira também a caixa de spam.</p>
+    <a class="botao botao-primario" href="{% url 'login' %}"><span>Voltar para o login</span></a>
+{% endblock %}

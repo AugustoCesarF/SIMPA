@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.urls import include, path
 from rest_framework.authtoken.views import obtain_auth_token
+from config import acesso
 from config.auth_views import LoginTokenView, LogoutTokenView, MeView
 from registros.views import (
     api_indicadores,
@@ -16,6 +17,16 @@ from comunidade.views import PerfilUsuarioView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+
+    # Telas de acesso (protótipo "Login")
+    path("login/", acesso.entrar, name="login"),
+    path("sair/", acesso.sair, name="sair"),
+    path("login/google/", acesso.google_inicio, name="login_google"),
+    path("login/google/retorno/", acesso.google_retorno, name="login_google_retorno"),
+    path("senha/esqueci/", acesso.senha_esqueci, name="senha_esqueci"),
+    path("senha/enviada/", acesso.senha_enviada, name="senha_enviada"),
+    path("senha/nova/<uidb64>/<token>/", acesso.senha_nova, name="senha_nova"),
+    path("senha/alterada/", acesso.senha_alterada, name="senha_alterada"),
 
     # RF08 — Autenticação por token
     path("api/auth/token/", LoginTokenView.as_view(), name="auth_token_login"),
@@ -36,8 +47,14 @@ urlpatterns = [
     # IE02 e IE03 — Comunidade e Integração WhatsApp
     path("api/comunidade/", include("comunidade.urls")),
 
+    # Social → Comunidades (canais, publicações, enquetes)
+    path("api/social/", include("comunidade.social_urls")),
+
     # Seção GPS (campus)
     path("api/campus/", include("campus.urls")),
+
+    # Atlas (agente do SIMPA)
+    path("api/atlas/", include("atlas.urls")),
 
     # Indicadores, Relatórios e Predição de Risco
     path("api/indicadores/", api_indicadores, name="api_indicadores"),

@@ -7,9 +7,11 @@
     <link rel="preload" href="{% static 'simpa/fonts/SIMPASans-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="{% static 'simpa/fonts/SIMPASans-Medium.woff2' %}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{% static 'simpa/fonts/simpa-sans.css' %}">
-    <link rel="stylesheet" href="{% static 'simpa/painel.css' %}">
+    <link rel="stylesheet" href="{% static 'simpa/painel.css' %}?v={{ versao_estaticos }}">
 </head>
 <body>
+{% include "partes/fundo_gradiente.html" %}
+
 {% csrf_token %}
 <div class="app" id="app">
 
@@ -23,14 +25,20 @@
                     src="{% static 'simpa/icons/inicio.svg' %}"></span>
                 <span class="small">Início</span>
             </a>
-            <button class="trilho-item" type="button" data-em-breve="Social">
-                <span class="trilho-icone"><img class="icone" src="{% static 'simpa/icons/comentario.svg' %}" alt=""></span>
+            <a class="trilho-item" href="#social" data-modulo="social">
+                <span class="trilho-icone"><img class="icone" alt=""
+                    data-icone="{% static 'simpa/icons/comentario.svg' %}"
+                    data-icone-ativo="{% static 'simpa/icons/comentario-ativo.svg' %}"
+                    src="{% static 'simpa/icons/comentario.svg' %}"></span>
                 <span class="small">Social</span>
-            </button>
-            <button class="trilho-item" type="button" data-em-breve="Atlas">
-                <span class="trilho-icone"><img class="icone" src="{% static 'simpa/icons/atlas.svg' %}" alt=""></span>
+            </a>
+            <a class="trilho-item" href="#atlas" data-modulo="atlas">
+                <span class="trilho-icone"><img class="icone" alt=""
+                    data-icone="{% static 'simpa/icons/atlas.svg' %}"
+                    data-icone-ativo="{% static 'simpa/icons/atlas-ativo.svg' %}"
+                    src="{% static 'simpa/icons/atlas.svg' %}"></span>
                 <span class="small">Atlas</span>
-            </button>
+            </a>
             <a class="trilho-item" href="#mapa" data-modulo="mapa">
                 <span class="trilho-icone"><img class="icone" alt=""
                     data-icone="{% static 'simpa/icons/mapa-trilho.svg' %}"
@@ -48,7 +56,7 @@
                 <img class="icone" src="{% static 'simpa/icons/painel.svg' %}" alt="">
             </button>
         </div>
-        <div class="painel-nav">
+        <div class="painel-nav" data-nav="inicio">
             <a href="#dashboard" data-secao="dashboard">
                 <img class="icone" alt=""
                      data-icone="{% static 'simpa/icons/dashboard.svg' %}"
@@ -70,6 +78,30 @@
                      src="{% static 'simpa/icons/intervencoes.svg' %}">
                 <span>Intervenções</span>
             </a>
+        </div>
+        <!-- Painel do Social: Conexões e comunidades -->
+        <div class="painel-nav painel-social" data-nav="social">
+            <a href="#explorar" id="abrirExplorar">
+                <img class="icone" src="{% static 'simpa/icons/explorar.svg' %}" alt="">
+                <span>Explorar</span>
+            </a>
+            <div class="grupo-comunidades">
+                <p class="rotulo">Suas comunidades</p>
+                <div class="lista-comunidades" id="listaComunidades"></div>
+                <a href="#social" id="criarComunidade">
+                    <img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt="">
+                    <span>Criar comunidade</span>
+                </a>
+            </div>
+        </div>
+        <!-- Painel do Atlas: conversas -->
+        <div class="painel-nav painel-atlas" data-nav="atlas">
+            <a href="#atlas" id="novaConversa">
+                <img class="icone" src="{% static 'simpa/icons/nova-conversa.svg' %}" alt="">
+                <span>Nova conversa</span>
+            </a>
+            <p class="rotulo">Suas conversas</p>
+            <div class="lista-conversas" id="listaConversas"></div>
         </div>
     </aside>
 
@@ -101,11 +133,14 @@
                     <div class="menu direita menu-perfil" id="menuPerfil" role="menu" hidden>
                         <p class="menu-titulo small">{{ usuario.nome }}</p>
                         <hr>
-                        <a href="/painel-aluno/" role="menuitem"><span>Portal do aluno</span></a>
-                        <a href="/dashboard-original/" role="menuitem"><span>Versão anterior do painel</span></a>
-                        <a href="/admin/" target="_blank" rel="noopener" role="menuitem"><span>Django Admin</span></a>
-                        <hr>
-                        <a href="/login/" class="perigo" role="menuitem"><span>Sair</span></a>
+                        {% if usuario.autenticado %}
+                            <form method="post" action="{% url 'sair' %}">
+                                {% csrf_token %}
+                                <button type="submit" class="perigo" role="menuitem"><span>Sair</span></button>
+                            </form>
+                        {% else %}
+                            <a href="{% url 'login' %}" role="menuitem"><span>Entrar</span></a>
+                        {% endif %}
                     </div>
                 </div>
             </div>
@@ -173,12 +208,17 @@
                                     <option value="percentual">Alunos (%)</option>
                                 </select>
                             </label>
+                            <div class="ancora acoes-grafico">
+                                <button class="botao-acoes" type="button" data-acoes-grafico="distribuicao" aria-label="Ações do gráfico Distribuição" aria-haspopup="menu" aria-expanded="false">
+                                    <img class="icone" src="{% static 'simpa/icons/acoes.svg' %}" data-icone-ativo="{% static 'simpa/icons/acoes-ativo.svg' %}" alt="">
+                                </button>
+                                <div class="menu menu-grafico" role="menu" hidden>
+                                    <button type="button" class="opcao" role="menuitem" data-perguntar-atlas="distribuicao"><span>Pergunte ao Atlas</span></button>
+                                </div>
+                            </div>
                         </div>
                         <div class="grafico" id="graficoDistribuicao"></div>
                         <div class="legenda" data-legenda-cursos></div>
-                        <div><button class="botao botao-atlas" type="button" data-atlas="distribuição">
-                            <img class="icone" src="{% static 'simpa/icons/atlas.svg' %}" alt=""><span>Pergunte ao Atlas</span>
-                        </button></div>
                     </article>
 
                     <article class="cartao cartao-grafico cartao-proporcao">
@@ -191,15 +231,20 @@
                                         <option value="curso">Curso</option>
                                     </select>
                                 </label>
+                                <div class="ancora acoes-grafico">
+                                    <button class="botao-acoes" type="button" data-acoes-grafico="proporcao" aria-label="Ações do gráfico Proporção" aria-haspopup="menu" aria-expanded="false">
+                                        <img class="icone" src="{% static 'simpa/icons/acoes.svg' %}" data-icone-ativo="{% static 'simpa/icons/acoes-ativo.svg' %}" alt="">
+                                    </button>
+                                    <div class="menu menu-grafico" role="menu" hidden>
+                                        <button type="button" class="opcao" role="menuitem" data-perguntar-atlas="proporcao"><span>Pergunte ao Atlas</span></button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                         <div class="proporcao-corpo">
                             <div class="rosca" id="graficoProporcao"></div>
                             <div class="legenda-rosca" id="legendaProporcao"></div>
                         </div>
-                        <div><button class="botao botao-atlas" type="button" data-atlas="proporção">
-                            <img class="icone" src="{% static 'simpa/icons/atlas.svg' %}" alt=""><span>Pergunte ao Atlas</span>
-                        </button></div>
                     </article>
                 </div>
 
@@ -220,12 +265,17 @@
                                     <option value="percentual">Alunos (%)</option>
                                 </select>
                             </label>
+                            <div class="ancora acoes-grafico">
+                                <button class="botao-acoes" type="button" data-acoes-grafico="histograma" aria-label="Ações do gráfico Histograma" aria-haspopup="menu" aria-expanded="false">
+                                    <img class="icone" src="{% static 'simpa/icons/acoes.svg' %}" data-icone-ativo="{% static 'simpa/icons/acoes-ativo.svg' %}" alt="">
+                                </button>
+                                <div class="menu menu-grafico" role="menu" hidden>
+                                    <button type="button" class="opcao" role="menuitem" data-perguntar-atlas="histograma"><span>Pergunte ao Atlas</span></button>
+                                </div>
+                            </div>
                         </div>
                         <div class="grafico histograma" id="graficoHistograma"></div>
                         <div class="legenda" data-legenda-cursos></div>
-                        <div><button class="botao botao-atlas" type="button" data-atlas="histograma">
-                            <img class="icone" src="{% static 'simpa/icons/atlas.svg' %}" alt=""><span>Pergunte ao Atlas</span>
-                        </button></div>
                     </article>
 
                     <article class="cartao cartao-grafico">
@@ -245,12 +295,17 @@
                                     <option value="risco">Risco</option>
                                 </select>
                             </label>
+                            <div class="ancora acoes-grafico">
+                                <button class="botao-acoes" type="button" data-acoes-grafico="correlacao" aria-label="Ações do gráfico Correlação" aria-haspopup="menu" aria-expanded="false">
+                                    <img class="icone" src="{% static 'simpa/icons/acoes.svg' %}" data-icone-ativo="{% static 'simpa/icons/acoes-ativo.svg' %}" alt="">
+                                </button>
+                                <div class="menu menu-grafico" role="menu" hidden>
+                                    <button type="button" class="opcao" role="menuitem" data-perguntar-atlas="correlacao"><span>Pergunte ao Atlas</span></button>
+                                </div>
+                            </div>
                         </div>
                         <div class="grafico" id="graficoCorrelacao"></div>
                         <div class="legenda" data-legenda-cursos></div>
-                        <div><button class="botao botao-atlas" type="button" data-atlas="correlação">
-                            <img class="icone" src="{% static 'simpa/icons/atlas.svg' %}" alt=""><span>Pergunte ao Atlas</span>
-                        </button></div>
                     </article>
                 </div>
             </div>
@@ -354,58 +409,230 @@
             </div>
         </section>
 
+        <!-- ====================== SOCIAL → COMUNIDADES ====================== -->
+        <section id="secao-social" data-secao-conteudo="social" aria-label="Comunidades" hidden>
+            <div class="social">
+                <div class="social-feed">
+                    <div class="feed-barra">
+                        <div class="ancora">
+                            <button class="botao" type="button" id="canalFeed" aria-haspopup="menu" aria-expanded="false" aria-label="Canal">
+                                <img class="icone" src="{% static 'simpa/icons/canal.svg' %}" data-icone-ativo="{% static 'simpa/icons/canal-ativo.svg' %}" alt="">
+                                <span id="canalFeedTexto">Geral</span>
+                                <img class="icone seta" src="{% static 'simpa/icons/baixo.svg' %}" data-icone-ativo="{% static 'simpa/icons/baixo-ativo.svg' %}" alt="">
+                            </button>
+                            <div class="menu menu-canal" id="menuCanal" role="menu" aria-labelledby="canalFeed" hidden></div>
+                        </div>
+                        <div class="ancora">
+                            <button class="botao" type="button" id="ordemFeed" aria-haspopup="menu" aria-expanded="false">
+                                <img class="icone" src="{% static 'simpa/icons/filtrar.svg' %}" data-icone-ativo="{% static 'simpa/icons/filtrar-ativo.svg' %}" alt="">
+                                <span id="ordemFeedTexto">Filtrar por: mais recentes</span>
+                                <img class="icone seta" src="{% static 'simpa/icons/baixo.svg' %}" data-icone-ativo="{% static 'simpa/icons/baixo-ativo.svg' %}" alt="">
+                            </button>
+                            <div class="menu direita" id="menuOrdemFeed" role="menu" hidden>
+                                <button type="button" class="opcao selecionada" data-ordem="recentes" role="menuitemradio" aria-checked="true"><span>Mais recentes</span></button>
+                                <button type="button" class="opcao" data-ordem="antigas" role="menuitemradio" aria-checked="false"><span>Mais antigas</span></button>
+                                <button type="button" class="opcao" data-ordem="populares" role="menuitemradio" aria-checked="false"><span>Populares</span></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="feed-rolagem" id="feedRolagem" tabindex="-1">
+                        <div class="feed-boas-vindas" id="boasVindas">
+                            <span class="icone-comunidade grande" id="boasVindasIcone" aria-hidden="true"></span>
+                            <h2 id="boasVindasTitulo">Bem-vindo(a) à comunidade</h2>
+                            <p>Este é o início das mensagens.</p>
+                        </div>
+                        <div class="feed" id="feed" aria-live="polite"></div>
+                    </div>
+
+                    <form class="postar" id="formPostar" novalidate>
+                        <div class="postar-anexos" id="postarAnexos" hidden>
+                            <div class="postar-link" id="postarLink" hidden>
+                                <img class="icone" src="{% static 'simpa/icons/link-cinza.svg' %}" alt="">
+                                <label class="sr-only" for="postarLinkUrl">Link</label>
+                                <input id="postarLinkUrl" name="link" type="url" placeholder="Insira o link ou arraste o conteúdo até aqui" autocomplete="off">
+                                <button class="botao-fechar" type="button" data-remover="link" aria-label="Remover link"><img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt=""></button>
+                            </div>
+                            <div class="postar-midia" id="postarMidia" hidden>
+                                <img id="postarMidiaPrevia" alt="Prévia da imagem">
+                                <button class="botao compacto" type="button" id="alterarMidia"><span>Alterar</span></button>
+                                <button class="botao-acoes" type="button" data-remover="midia" aria-label="Remover imagem"><img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt=""></button>
+                            </div>
+                        </div>
+                        <div class="postar-linha">
+                            <div class="ancora">
+                                <button class="ferramenta" type="button" id="abrirAnexos" aria-label="Adicionar enquete, link ou mídia" aria-haspopup="menu" aria-expanded="false">
+                                    <img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt="">
+                                </button>
+                                <div class="menu menu-anexos" id="menuAnexos" role="menu" hidden>
+                                    <button type="button" class="opcao" data-anexo="enquete" role="menuitem"><img class="icone" src="{% static 'simpa/icons/enquete.svg' %}" alt=""><span>Enquete</span></button>
+                                    <button type="button" class="opcao" data-anexo="link" role="menuitem"><img class="icone" src="{% static 'simpa/icons/link.svg' %}" alt=""><span>Link</span></button>
+                                    <button type="button" class="opcao" data-anexo="midia" role="menuitem"><img class="icone" src="{% static 'simpa/icons/midia.svg' %}" alt=""><span>Mídia</span></button>
+                                </div>
+                            </div>
+                            <label class="sr-only" for="postarTexto">Mensagem</label>
+                            <textarea id="postarTexto" name="texto" rows="1" maxlength="3000" placeholder="O que está acontecendo?"></textarea>
+                            <button class="ferramenta enviar" type="submit" id="publicar" aria-label="Publicar" title="Publicar (Enter)" hidden>
+                                <img class="icone" src="{% static 'simpa/icons/direita.svg' %}" alt="">
+                            </button>
+                        </div>
+                        <input type="file" id="postarArquivo" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+                    </form>
+                </div>
+
+                <aside class="social-lateral" aria-label="Sobre a comunidade">
+                    <div class="cartao comunidade-cartao" id="comunidadeCartao">
+                        <div class="comunidade-banner" id="comunidadeBanner"></div>
+                        <div class="comunidade-info">
+                            <div class="comunidade-identidade">
+                                <span class="icone-comunidade" id="comunidadeIcone" aria-hidden="true"></span>
+                                <div class="textos">
+                                    <span class="comunidade-nome"><span id="canalNome">Comunidade</span>
+                                        <img class="icone verificado" id="comunidadeVerificada" src="{% static 'simpa/icons/verificado.svg' %}" alt="Comunidade oficial" title="Comunidade oficial do curso" hidden></span>
+                                    <span class="papel" id="comunidadeMembros"></span>
+                                </div>
+                            </div>
+                            <div class="ancora">
+                                <button class="botao-acoes" type="button" id="configurarComunidade" aria-label="Configurações da comunidade" aria-haspopup="menu" aria-expanded="false" hidden>
+                                    <img class="icone" src="{% static 'simpa/icons/configuracoes.svg' %}" alt="">
+                                </button>
+                                <div class="menu direita menu-config" id="menuComunidade" role="menu" hidden>
+                                    <button type="button" class="opcao" data-config="editar" role="menuitem"><span>Editar comunidade</span></button>
+                                    <button type="button" class="opcao" data-config="excluir" role="menuitem"><span>Excluir comunidade</span></button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="comunidade-redes" id="comunidadeRedes">
+                            <a class="botao-acoes" id="redeInstagram" target="_blank" rel="noopener noreferrer" aria-label="Instagram do curso" title="Instagram do curso"><img class="icone" src="{% static 'simpa/icons/instagram.svg' %}" alt=""></a>
+                            <a class="botao-acoes" id="redeWhatsapp" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp do curso" title="WhatsApp do curso"><img class="icone" src="{% static 'simpa/icons/whatsapp.svg' %}" alt=""></a>
+                        </div>
+                    </div>
+
+                    <div class="cartao membros" aria-label="Membros">
+                        <div class="membros-lista" id="membrosLista"></div>
+                        <button class="botao-lateral" type="button" id="adicionarMembros" hidden>
+                            <img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt=""><span>Adicionar membros</span>
+                        </button>
+                    </div>
+                </aside>
+            </div>
+        </section>
+
+        <!-- ====================== SOCIAL → EXPLORAR ====================== -->
+        <section id="secao-explorar" data-secao-conteudo="explorar" aria-label="Explorar comunidades" hidden>
+            <div class="explorar" id="explorarLista" aria-live="polite"></div>
+        </section>
+
+        <!-- ====================== ATLAS (agente do SIMPA) ====================== -->
+        <section id="secao-atlas" data-secao-conteudo="atlas" aria-label="Atlas" hidden>
+            <div class="atlas" id="atlas" data-estado="inicio">
+                <div class="atlas-rolagem" id="atlasRolagem">
+                    <div class="atlas-boas-vindas" id="atlasBoasVindas">
+                        <img class="icone" src="{% static 'simpa/icons/atlas-grande.svg' %}" width="40" height="40" alt="">
+                        <h2 id="atlasSaudacao">Olá</h2>
+                    </div>
+                    <div class="atlas-mensagens" id="atlasMensagens" aria-live="polite"></div>
+                </div>
+                <form class="postar atlas-composer" id="atlasForm" novalidate>
+                    <div class="postar-linha">
+                        <div class="ancora">
+                            <button class="ferramenta" type="button" id="atlasAtalhos" aria-label="Atalhos" aria-haspopup="menu" aria-expanded="false">
+                                <img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt="">
+                            </button>
+                            <div class="menu menu-anexos" id="menuAtlas" role="menu" hidden>
+                                <button type="button" class="opcao" role="menuitem" data-atalho="Analise o aluno "><img class="icone" src="{% static 'simpa/icons/alunos.svg' %}" alt=""><span>Analisar aluno</span></button>
+                                <button type="button" class="opcao" role="menuitem" data-atalho="Faça uma análise dos indicadores do curso de "><img class="icone" src="{% static 'simpa/icons/dashboard.svg' %}" alt=""><span>Indicadores</span></button>
+                                <button type="button" class="opcao" role="menuitem" data-atalho="Como posso chegar ao "><img class="icone" src="{% static 'simpa/icons/mapa-trilho.svg' %}" alt=""><span>Local no campus</span></button>
+                            </div>
+                        </div>
+                        <label class="sr-only" for="atlasTexto">Mensagem para o Atlas</label>
+                        <textarea id="atlasTexto" rows="1" maxlength="2000" placeholder="Como posso ajudar você hoje?"></textarea>
+                        <button class="ferramenta enviar" type="submit" id="atlasEnviar" aria-label="Enviar" title="Enviar (Enter)" hidden>
+                            <img class="icone" src="{% static 'simpa/icons/direita.svg' %}" alt="">
+                        </button>
+                    </div>
+                </form>
+                <div class="atlas-sugestoes" id="atlasSugestoes">
+                    <p class="rotulo">Sugestões</p>
+                    <div class="atlas-chips" id="atlasChips"></div>
+                </div>
+            </div>
+        </section>
+
         <!-- ====================== MAPA (módulo do trilho: campus em 3D) ====================== -->
         <section id="secao-mapa" data-secao-conteudo="mapa" aria-label="Mapa do campus" hidden>
-            <article class="cartao cartao-tabela cartao-gps">
-                <div class="gps-painel">
-                    <div class="gps-titulo">
-                        <h2 class="rotulo">Campus Anápolis</h2>
-                        <span class="gps-estado" id="gpsEstado"><i aria-hidden="true"></i><span>GPS desligado</span></span>
-                    </div>
+            <div class="gps" id="gps">
+                <div class="mapa" id="mapaCampus" role="region" aria-label="Mapa 3D do campus"></div>
+
+                <!-- Painel flutuante: busca, categorias, lista e detalhe do bloco -->
+                <aside class="gps-painel" id="gpsPainel" aria-label="Locais do campus">
                     <label class="pesquisa gps-busca">
                         <img class="icone" src="{% static 'simpa/icons/pesquisar.svg' %}" alt="">
                         <span class="sr-only">Buscar no campus</span>
                         <input type="search" id="gpsBusca" placeholder="Buscar bloco, curso ou serviço" autocomplete="off">
                     </label>
-                    <div class="chips" id="gpsCategorias" role="tablist" aria-label="Filtrar locais"></div>
-                    <div class="gps-lista" id="gpsLista" aria-live="polite"></div>
-                    <div class="gps-detalhe" id="gpsDetalhe" hidden></div>
+                    <div class="gps-chips" id="gpsCategorias" role="tablist" aria-label="Filtrar locais"></div>
+                    <div class="gps-conteudo">
+                        <div class="gps-lista" id="gpsLista" aria-live="polite"></div>
+                        <div class="gps-detalhe" id="gpsDetalhe" hidden></div>
+                    </div>
+                </aside>
+
+                <!-- Navegação (rota a pé em andamento) -->
+                <div class="gps-navegacao" id="gpsNavegacao" hidden>
+                    <div class="gps-cartao gps-resumo">
+                        <div class="gps-resumo-topo">
+                            <h2 id="gpsNavTitulo">Indo para…</h2>
+                            <button class="botao-acoes" type="button" id="gpsRotaFechar" aria-label="Encerrar rota" title="Encerrar rota">
+                                <img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt="">
+                            </button>
+                        </div>
+                        <div class="gps-resumo-tempo">
+                            <p class="gps-h6" id="gpsNavTempo">—</p>
+                            <p id="gpsNavChegada"></p>
+                        </div>
+                    </div>
+                    <div class="gps-cartao gps-passo" aria-live="polite">
+                        <img class="icone" id="gpsPassoIcone" src="{% static 'simpa/icons/seta-cima.svg' %}" alt="">
+                        <div class="gps-passo-textos">
+                            <p class="gps-h6" id="gpsPassoTexto">Calculando a rota…</p>
+                            <p id="gpsPassoDistancia"></p>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="gps-mapa">
-                    <div class="mapa" id="mapaCampus" role="region" aria-label="Mapa 3D do campus"></div>
-                    <div class="gps-controles" role="toolbar" aria-label="Controles do mapa">
-                        <button class="botao" type="button" id="gpsLocalizar" aria-pressed="false" title="Mostrar minha localização em tempo real">
-                            <img class="icone" src="{% static 'simpa/icons/localizar.svg' %}" data-icone-ativo="{% static 'simpa/icons/localizar-ativo.svg' %}" alt="">
-                            <span>Minha localização</span>
-                        </button>
-                        <button class="botao" type="button" id="gps3d" aria-pressed="true" title="Alternar entre 3D e 2D">
-                            <img class="icone" src="{% static 'simpa/icons/cubo.svg' %}" data-icone-ativo="{% static 'simpa/icons/cubo-ativo.svg' %}" alt="">
-                            <span>3D</span>
-                        </button>
-                        <button class="botao" type="button" id="gpsSatelite" aria-pressed="false" title="Alternar mapa e satélite">
-                            <img class="icone" src="{% static 'simpa/icons/camadas.svg' %}" data-icone-ativo="{% static 'simpa/icons/camadas-ativo.svg' %}" alt="">
-                            <span>Satélite</span>
-                        </button>
-                        <button class="botao" type="button" id="gpsCampus" title="Ver o campus inteiro">
-                            <img class="icone" src="{% static 'simpa/icons/mapa.svg' %}" alt="">
-                            <span>Campus</span>
-                        </button>
-                        <button class="botao" type="button" id="gpsAjustar" aria-pressed="false" title="Arrastar os pinos para corrigir a posição dos blocos" hidden>
-                            <img class="icone" src="{% static 'simpa/icons/mover.svg' %}" data-icone-ativo="{% static 'simpa/icons/mover-ativo.svg' %}" alt="">
-                            <span>Ajustar pontos</span>
-                        </button>
-                    </div>
-                    <div class="gps-rota" id="gpsRota" hidden>
-                        <img class="icone" src="{% static 'simpa/icons/rota.svg' %}" alt="">
-                        <div><p class="rotulo">Rota a pé</p><p id="gpsRotaTexto"></p></div>
-                        <button class="botao-fechar" type="button" id="gpsRotaFechar" aria-label="Encerrar rota">
-                            <img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt="">
-                        </button>
-                    </div>
-                    <div class="gps-aviso" id="gpsAviso"><p>Carregando o mapa do campus…</p></div>
+                <!-- Ações do mapa: camadas (satélite), centralizar em mim e 3D -->
+                <div class="gps-botoes gps-acoes-mapa" role="toolbar" aria-label="Controles do mapa">
+                    <button type="button" id="gpsSatelite" aria-pressed="false" aria-label="Satélite" title="Alternar mapa e satélite">
+                        <img class="icone" src="{% static 'simpa/icons/mapa-camadas.svg' %}" data-icone-ativo="{% static 'simpa/icons/mapa-camadas-ativo.svg' %}" alt="">
+                    </button>
+                    <button type="button" id="gpsLocalizar" aria-pressed="false" aria-label="Minha localização" title="Mostrar minha localização em tempo real">
+                        <img class="icone" src="{% static 'simpa/icons/mapa-centralizar.svg' %}" data-icone-ativo="{% static 'simpa/icons/mapa-centralizar-ativo.svg' %}" alt="">
+                    </button>
+                    <button type="button" id="gps3d" aria-pressed="true" aria-label="3D" title="Alternar entre 3D e 2D">
+                        <img class="icone" src="{% static 'simpa/icons/mapa-3d.svg' %}" data-icone-ativo="{% static 'simpa/icons/mapa-3d-ativo.svg' %}" alt="">
+                    </button>
+                    <button type="button" id="gpsAjustar" aria-pressed="false" aria-label="Ajustar pontos" title="Arrastar os pinos para corrigir a posição dos blocos" hidden>
+                        <img class="icone" src="{% static 'simpa/icons/mover.svg' %}" data-icone-ativo="{% static 'simpa/icons/mover-ativo.svg' %}" alt="">
+                    </button>
                 </div>
-            </article>
+
+                <!-- Zoom e bússola -->
+                <div class="gps-botoes gps-zoom" role="toolbar" aria-label="Zoom e orientação">
+                    <button type="button" id="gpsZoomMais" aria-label="Aproximar" title="Aproximar">
+                        <img class="icone" src="{% static 'simpa/icons/mapa-mais.svg' %}" alt="">
+                    </button>
+                    <button type="button" id="gpsZoomMenos" aria-label="Afastar" title="Afastar">
+                        <img class="icone" src="{% static 'simpa/icons/mapa-menos.svg' %}" alt="">
+                    </button>
+                    <button type="button" id="gpsBussola" aria-label="Apontar para o norte" title="Apontar para o norte (dois cliques: ver o campus inteiro)">
+                        <img class="icone" id="gpsBussolaAgulha" src="{% static 'simpa/icons/bussola.svg' %}" alt="">
+                    </button>
+                </div>
+
+                <p class="sr-only" id="gpsEstado" role="status"><span>GPS desligado</span></p>
+                <div class="gps-aviso" id="gpsAviso"><p>Carregando o mapa do campus…</p></div>
+            </div>
         </section>
     </main>
 </div>
@@ -511,6 +738,120 @@
     </div>
 </div>
 
+<!-- Modal: criar comunidade -->
+<div class="modal-fundo" id="modalComunidade" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="comunidadeTitulo">
+        <p class="rotulo" id="comunidadeTitulo">Criar comunidade</p>
+        <form class="formulario" id="formComunidade" novalidate>
+            <label class="campo"><span class="rotulo">Nome</span><input name="nome" required maxlength="120" autocomplete="off" placeholder="Ex.: Robótica"><span class="erro" data-erro="nome"></span></label>
+            <label class="campo"><span class="rotulo">Descrição</span><input name="descricao" maxlength="255" autocomplete="off" placeholder="Opcional"></label>
+            <label class="campo-selecao largo"><span class="rotulo">Curso dos membros</span>
+                <select class="selecao" id="comunidadeCurso" name="curso" hidden><option value="">Nenhum (só administradores)</option></select>
+            </label>
+            <p class="erro-geral" data-erro="geral"></p>
+            <div class="modal-acoes">
+                <button class="botao botao-secundario" type="button" data-fechar><span>Cancelar</span></button>
+                <button class="botao botao-primario compacto" type="submit" id="salvarComunidade"><span>Criar</span></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: criar enquete -->
+<div class="modal-fundo" id="modalEnquete" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="enqueteTitulo">
+        <p class="rotulo" id="enqueteTitulo">Criar enquete</p>
+        <form class="formulario" id="formEnquete" novalidate>
+            <label class="campo"><span class="rotulo">Pergunta</span><input name="pergunta" maxlength="3000" autocomplete="off" placeholder="O que você gostaria de perguntar?"><span class="erro" data-erro="texto"></span></label>
+            <div class="campo">
+                <span class="rotulo" id="respostasRotulo">Respostas</span>
+                <div class="respostas-enquete" id="respostasEnquete" role="group" aria-labelledby="respostasRotulo"></div>
+                <button class="botao" type="button" id="adicionarResposta"><img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt=""><span>Adicionar resposta</span></button>
+                <span class="erro" data-erro="opcoes"></span>
+            </div>
+            <label class="campo-selecao largo"><span class="rotulo">Duração</span>
+                <select class="selecao" id="enqueteDuracao" name="duracao" hidden>
+                    <option value="1">1 hora</option>
+                    <option value="6">6 horas</option>
+                    <option value="24" selected>24 horas</option>
+                    <option value="72">3 dias</option>
+                    <option value="168">7 dias</option>
+                    <option value="0">Sem prazo</option>
+                </select>
+            </label>
+            <p class="erro-geral" data-erro="geral"></p>
+            <div class="modal-acoes">
+                <button class="botao botao-secundario" type="button" data-fechar><span>Cancelar</span></button>
+                <button class="botao botao-primario compacto" type="submit" id="publicarEnquete"><span>Publicar</span></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: editar comunidade -->
+<div class="modal-fundo" id="modalEditarComunidade" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editarComunidadeTitulo">
+        <p class="rotulo" id="editarComunidadeTitulo">Editar comunidade</p>
+        <form class="formulario" id="formEditarComunidade" novalidate>
+            <button class="comunidade-banner enviar-imagem" type="button" id="editarBanner" aria-label="Enviar banner">
+                <span class="enviar-sobreposicao"><img class="icone" src="{% static 'simpa/icons/midia.svg' %}" alt=""><span>Enviar</span></span>
+            </button>
+            <div class="editar-comunidade-linha">
+                <button class="icone-comunidade grande enviar-imagem" type="button" id="editarIcone" aria-label="Enviar ícone">
+                    <span class="enviar-sobreposicao"><img class="icone" src="{% static 'simpa/icons/midia.svg' %}" alt=""><span>Enviar</span></span>
+                </button>
+                <label class="campo"><span class="rotulo">Nome</span><input name="nome" maxlength="120" autocomplete="off"><span class="erro" data-erro="nome"></span></label>
+            </div>
+            <label class="campo"><span class="rotulo">Instagram do curso</span><input name="instagram" type="url" maxlength="300" autocomplete="off" placeholder="https://instagram.com/…"><span class="erro" data-erro="instagram"></span></label>
+            <label class="campo"><span class="rotulo">WhatsApp do curso</span><input name="whatsapp" type="url" maxlength="300" autocomplete="off" placeholder="https://chat.whatsapp.com/…"><span class="erro" data-erro="whatsapp"></span></label>
+            <input type="file" id="arquivoBanner" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+            <input type="file" id="arquivoIcone" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+            <p class="erro-geral" data-erro="geral"></p>
+            <div class="modal-acoes">
+                <button class="botao botao-secundario" type="button" data-fechar><span>Cancelar</span></button>
+                <button class="botao botao-primario compacto" type="submit" id="salvarEdicaoComunidade"><span>Salvar</span></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: adicionar membros à comunidade -->
+<div class="modal-fundo" id="modalMembros" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="membrosModalTitulo">
+        <div class="modal-cabecalho">
+            <p class="rotulo" id="membrosModalTitulo">Adicionar membros</p>
+            <p id="membrosModalTexto">Os alunos do curso vinculado já participam. Escolha outros alunos cadastrados.</p>
+        </div>
+        <form class="formulario" id="formMembros" novalidate>
+            <label class="pesquisa largo">
+                <img class="icone" src="{% static 'simpa/icons/pesquisar.svg' %}" alt="">
+                <span class="sr-only">Buscar alunos</span>
+                <input type="search" id="buscaMembros" placeholder="Buscar por nome, RA ou curso" autocomplete="off">
+            </label>
+            <div class="lista-candidatos" id="listaCandidatos" role="group" aria-label="Alunos"></div>
+            <p class="erro-geral" data-erro="geral"></p>
+            <div class="modal-acoes">
+                <button class="botao botao-secundario" type="button" data-fechar><span>Cancelar</span></button>
+                <button class="botao botao-primario compacto" type="submit" id="salvarMembros" disabled><span>Adicionar</span></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: confirmar ação (excluir publicação) -->
+<div class="modal-fundo" id="modalConfirmar" hidden>
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmarTitulo" aria-describedby="confirmarTexto">
+        <div class="modal-cabecalho">
+            <p class="rotulo" id="confirmarTitulo">Excluir publicação</p>
+            <p id="confirmarTexto">Esta publicação, com as curtidas, os votos e os comentários, será excluída. Esta ação não pode ser desfeita.</p>
+        </div>
+        <div class="modal-acoes">
+            <button class="botao botao-secundario" type="button" data-fechar><span>Cancelar</span></button>
+            <button class="botao botao-perigo" type="button" id="confirmarAcao"><span>Excluir</span></button>
+        </div>
+    </div>
+</div>
+
 <!-- Modal: excluir aluno -->
 <div class="modal-fundo" id="modalExcluir" hidden>
     <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="excluirTitulo" aria-describedby="excluirTexto">
@@ -560,8 +901,12 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script>window.SIMPA_VENDOR = { htmlToImage: "{% static 'simpa/vendor/html-to-image.js' %}", jspdf: "{% static 'simpa/vendor/jspdf.umd.min.js' %}" };</script>
-<script src="{% static 'simpa/painel.js' %}"></script>
+<script src="{% static 'simpa/painel.js' %}?v={{ versao_estaticos }}"></script>
 <script>window.SIMPA_MAPBOX = { token: "{{ mapbox.token }}", js: "https://api.mapbox.com/mapbox-gl-js/v{{ mapbox.versao }}/mapbox-gl.js", css: "https://api.mapbox.com/mapbox-gl-js/v{{ mapbox.versao }}/mapbox-gl.css", icones: "{% static 'simpa/icons/' %}" };</script>
-<script src="{% static 'simpa/gps.js' %}"></script>
+<script src="{% static 'simpa/gps.js' %}?v={{ versao_estaticos }}"></script>
+<script>window.SIMPA_SOCIAL_CFG = { icones: "{% static 'simpa/icons/' %}", login: "/login/?next=/%23social" };</script>
+<script src="{% static 'simpa/social.js' %}?v={{ versao_estaticos }}"></script>
+<script>window.SIMPA_ATLAS_CFG = { icones: "{% static 'simpa/icons/' %}", login: "/login/?next=/%23atlas" };</script>
+<script src="{% static 'simpa/atlas.js' %}?v={{ versao_estaticos }}"></script>
 </body>
 </html>

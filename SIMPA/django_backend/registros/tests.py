@@ -263,9 +263,17 @@ class PainelAPITestCase(TestCase):
         self.assertEqual(risco["nivel"], "BAIXO")
 
     def test_pagina_do_painel_renderiza(self):
+        User.objects.create_user(username="painel", password="senha_segura_123")
+        self.client.login(username="painel", password="senha_segura_123")
         response = self.client.get("/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertContains(response, "simpa/painel.js")
+
+    def test_raiz_sem_login_direciona_para_a_tela_de_login(self):
+        response = self.client.get("/")
+        self.assertRedirects(response, "/login/?next=/", fetch_redirect_response=False)
+        response = self.client.get("/dashboard/")
+        self.assertRedirects(response, "/login/?next=/dashboard/", fetch_redirect_response=False)
 
     def test_excluir_aluno_remove_registros(self):
         """Fluxo "Excluir aluno": apaga o estudante e seus registros acadêmicos."""

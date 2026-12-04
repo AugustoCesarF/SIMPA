@@ -1,5 +1,112 @@
 # Registro de Alterações (Changelog)
 
+## Entrada pela tela de Login
+
+- **Página inicial protegida:** `/` e `/dashboard/` exigem sessão. Quem abre o sistema sem estar conectado é direcionado para a tela de Login (`/login/?next=/`) e, depois de entrar, volta para a página pedida. Quem já está conectado vai direto para o painel.
+- Teste novo cobre o redirecionamento; o teste do painel passou a fazer login antes de abrir `/`.
+
+## Tela de Login
+
+- **Login (protótipo):** nova tela em `/login/` com o logotipo, "Faça login", e-mail, senha, "Esqueceu a sua senha?", "Lembre-se de mim", "Entrar" e "Ou entre com Google". Aceita e-mail (sem diferenciar maiúsculas) ou nome de usuário e funciona para alunos e equipe — antes o acesso passava pelo `/admin/login/`, que só aceitava a equipe. Os botões "Entrar" do Social e do Atlas levam para a nova tela e voltam para a seção de origem.
+- **Lembre-se de mim:** desmarcado, a sessão termina quando o navegador é fechado.
+- **Esqueceu a sua senha?:** fluxo completo com as telas do SIMPA (pedir link, e-mail enviado, nova senha, senha alterada), usando a recuperação de senha do Django. O e-mail sai pelo servidor configurado no `.env` (`EMAIL_*`); sem configuração, aparece no terminal do `runserver`.
+- **Google:** login com OAuth do Google (sem bibliotecas novas), só para contas do SIMPA que já tenham o mesmo e-mail — não cria contas sozinho. Configure `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no `.env`; sem isso, o botão avisa que o login com Google não está configurado.
+- **Segurança:** proteção contra força bruta (8 tentativas erradas por endereço bloqueiam o login por 15 minutos), redirecionamento só para endereços do próprio site e "Sair" por POST (com proteção CSRF).
+- **Plano de fundo:** as telas de acesso usam o mesmo gradiente animado do Painel ("sheen"), agora num trecho compartilhado (`templates/partes/fundo_gradiente.html`). Sem internet, fica o gradiente em CSS; com "reduzir movimento", o gradiente para.
+- **Menu do perfil:** saíram "Portal do aluno", "Versão anterior do painel" e "Django Admin"; ficaram o nome e "Sair" (ou "Entrar", para visitantes).
+
+## Animação em cadeia nas listas
+
+- A animação da lista de membros (cada item sobe e aparece um pouco depois do anterior) virou um recurso comum (`SIMPA_UTIL.cascata`) e passou a valer para as outras listas: tabelas de Alunos e de Intervenções, motivos da análise de risco, alunos do modal de intervenção, "Suas comunidades", cartões do Explorar, "Suas conversas" e sugestões do Atlas, e a lista e o detalhe ("Neste bloco") do Mapa.
+- Listas redesenhadas com frequência só animam quando o conteúdo muda: no Mapa, ao trocar de filtro ou de busca (não a cada atualização do GPS); em "Suas comunidades" e "Suas conversas", só os itens novos entram em cadeia. Com "reduzir movimento" ligado, nada anima.
+
+## Mapa novo (protótipo) e campus atualizado
+
+- **Mapa em tela cheia, como no protótipo:** sem cabeçalho; o painel flutuante (354px) traz a busca, os filtros Todos, Cursos, Blocos e Serviços e listas com nome e endereço ("Bloco B, Piso 04, Sala 401"). O detalhe do bloco tem o botão de voltar, o título, a descrição, "Como chegar", "Ver no mapa" e a lista "NESTE BLOCO".
+- **Navegação a pé:** ao tocar em "Como chegar", o painel dá lugar a dois cartões — "Indo para Bloco A" (tempo, horário de chegada e distância) e o passo atual ("Siga em frente · 150 m", ou a próxima curva quando ela está perto). A rota é refeita conforme a pessoa anda; o × encerra a navegação e o painel volta.
+- **Botões do mapa (componentes "Ações (Mapa)" e "Zoom e Bússola (Mapa)"):** Camadas (satélite), Centralizar (minha localização) e 3D no canto superior direito; aproximar, afastar e bússola no inferior direito. A agulha da bússola acompanha a rotação do mapa.
+- **Submenu (página Recursos):** o trilho segue os estados do componente — hover com fundo no ícone e rótulo em Cinza-claro, ativo com fundo Azul 20% e borda Azul, foco com borda Cinza-claro.
+- **Campus:** saem os blocos K, M, N, O, Q e R (e os locais que ficavam neles, como o Centro de Línguas); o Bloco CT passa a ser a **FTT (Fábrica de Tecnologia Turing)**; o Bloco J vai para o prédio entre a FTT e os Blocos H/I; os cursos de **Inteligência Artificial** e **Engenharia de Software** entram no Bloco H, Piso 01; descrições dos blocos iguais às do protótipo. Migração `campus/0003_mapa_dezembro` (mantém as posições já ajustadas pela equipe, exceto a do Bloco J).
+- **Atlas:** sugestões de campus trocadas ("Onde fica o curso de Inteligência Artificial?", "Como posso chegar à FTT?"), já que o Centro de Línguas saiu do mapa.
+
+## "Pergunte ao Atlas" nos gráficos e mais animações na Comunidade
+
+- **Dashboard (protótipo):** cada gráfico (Distribuição, Proporção, Histograma e Correlação) ganhou o botão ⋮ com o menu "Pergunte ao Atlas". A pergunta é montada com o gráfico, os eixos escolhidos e o curso filtrado (por exemplo, "Analise a correlação entre média e frequência…") e abre uma conversa nova no Atlas.
+- **Atlas:** a ferramenta de indicadores passa a trazer os dados dos gráficos (alunos por faixa de média e de frequência e as correlações entre média, frequência e risco). No modo simples, perguntas sobre um gráfico recebem um trecho próprio (distribuição ou correlações), e a conversa recebe o título "Gráfico de …".
+- **Comunidade:** ao trocar de comunidade, o banner surge com um leve zoom e a identidade e o feed aparecem em sequência; a publicação recém-enviada sobe do campo de mensagem com um brilho azul; o número de curtidas e de comentários "rola" ao mudar; os comentários abrem e fecham deslizando, entram em cascata e o novo comentário brilha; a publicação excluída se recolhe; os cartões do Explorar entram em cascata e sobem ao passar o mouse; os anexos (link e imagem) saem suavemente. Com "reduzir movimento" ligado, nada disso anima.
+
+## Animação da lista de membros
+
+- No Social, ao trocar de comunidade, a lista de membros antiga sai deslizando para cima e a nova entra em cascata (um membro de cada vez, de baixo para cima). Atualizações da mesma comunidade (aceitar pedido, adicionar membros) não animam. Com "reduzir movimento" ligado, a lista troca sem animação.
+
+## Mapa em tela cheia
+
+- O módulo Mapa não tem mais o painel lateral: o mapa 3D ocupa toda a tela ao lado do trilho (Início, Social, Atlas e Mapa). A lista do campus (busca, categorias e detalhes do bloco) flutua sobre o mapa à esquerda, os controles ficam no topo e "Sincronizar" e o perfil flutuam no canto superior direito. Em telas estreitas, a lista vai para a parte de baixo do mapa.
+
+## Atlas, o agente do SIMPA
+
+- **Nova seção Atlas (protótipo):** item no trilho, painel com "Nova conversa" e "SUAS CONVERSAS" (com excluir), saudação ("Boa tarde, Geovani"), campo "Como posso ajudar você hoje?" e SUGESTÕES. Na conversa, as perguntas ficam à direita, o status ("··· Fazendo análise do aluno") aparece enquanto o Atlas consulta os dados e a resposta chega aos poucos (streaming), com "Copiar" e "Refazer". O "+" do campo traz atalhos (analisar aluno, indicadores, local no campus).
+- **O que o Atlas faz:** analisa um aluno (risco, alertas, disciplinas e sugestões de intervenção), os indicadores de um curso (com a variação em relação ao período anterior), lista alunos em risco e encontra blocos, setores e serviços do campus — com um cartão do mapa 3D e os botões "Abrir no mapa" e "Como chegar".
+- **Ações com confirmação:** quando você pede para registrar uma intervenção, o Atlas mostra um cartão com aluno, tipo, responsável e prazo; nada é gravado até clicar em "Confirmar".
+- **OpenAI:** API Responses com chamada de ferramentas e streaming, configurada por `OPENAI_API_KEY` e `OPENAI_MODEL` (padrão `gpt-6-luna`) no `.env`. Sem chave, ou se a OpenAI falhar, o Atlas responde no modo simples. Limite diário por pessoa (`ATLAS_LIMITE_DIARIO`, padrão 50).
+- **Permissões:** é preciso estar logado; dados de alunos do banco real só para a equipe (staff). Cada resposta guarda as ferramentas usadas e o modelo, para auditoria no Django Admin.
+- **Pesquisa do cabeçalho:** "Pesquise ou pergunte ao Atlas" — perguntas (terminadas em "?" ou começando com "como", "qual", "onde"…) abrem uma conversa nova com o Atlas ao apertar Enter.
+- **Animação enquanto o Atlas trabalha:** os três pontos pulam em sequência e um brilho atravessa o texto do status ("Fazendo análise do aluno"); quando o status muda, o texto novo sobe suavemente. Com "reduzir movimento" ligado, o status fica parado.
+- **Diagnóstico da chave:** `python manage.py atlas_verificar` testa a chave e o modelo e mostra o erro exato da OpenAI (chave inválida, sem créditos, modelo indisponível). Aspas e espaços copiados junto com a chave no `.env` são ignorados, e o aviso na conversa mostra a chave mascarada (ex.: `sk-proj…abcd`) e o código do erro.
+- **Sugestões com dados reais:** as SUGESTÕES usam um aluno e um curso que existem no banco (o aluno de maior risco), em vez de nomes da demonstração. Quando um nome não é encontrado, o Atlas sugere nomes parecidos.
+- **Backend:** app `atlas` (modelos `Conversa` e `Mensagem`, migração `atlas/0001`), rotas `GET /api/atlas/`, `GET|DELETE /api/atlas/conversas/<id>/` e `POST /api/atlas/mensagens/` (Server-Sent Events). Novo pacote `openai` no `requirements.txt`.
+
+## Mensagens de registro no Design System
+
+- Os avisos do canto da tela (por exemplo, "Aluno colocado sob intervenção.") seguem o Design System: cartão Grafite com borda Cinza-escuro, raio de 12px e sombra dos menus, texto "p" em Branco e um selo de status — Azul com ✓ para ações concluídas, Vermelho com "!" para erros e Cinza-claro com "i" para avisos (saiu o verde, que não faz parte da paleta).
+- Cada mensagem tem o botão "Fechar"; o tempo para sumir pausa com o mouse em cima, e as mensagens de erro ficam 6 segundos. Erros são anunciados como alerta para leitores de tela.
+
+## Explorar e animações das enquetes
+
+- **Social → Explorar (protótipo):** cartões de todas as comunidades com banner, ícone, selo de oficial, número de membros e "Pedir para entrar". O pedido vira "Pedido enviado" (clique de novo para cancelar); quem já participa vê "Abrir comunidade". A equipe (staff) entra direto. A pesquisa do cabeçalho filtra os cartões.
+- **Pedidos para entrar:** os administradores da comunidade e a equipe veem "PEDIDOS PARA ENTRAR" no cartão de membros, com "Aceitar" e "Recusar".
+- **Quem participa:** publicar, votar, curtir e comentar agora exige estar na comunidade (administrador ou aceito pelo Explorar) ou ser da equipe. Ler continua aberto. Fora da comunidade, o campo de mensagem mostra "Pedir para entrar". "SUAS COMUNIDADES" lista só as comunidades da pessoa; quem ainda não participa de nenhuma abre direto no Explorar.
+- **Cores das comunidades:** azul, vermelho ou roxo no banner e no ícone padrão (Engenharia de Software fica vermelha, como no protótipo). A cor se troca no Django Admin.
+- **Animações da enquete:** ao votar, as barras e os percentuais deslizam do valor antigo para o novo e a opção escolhida pulsa; no "Criar enquete", as respostas entram e saem deslizando e o campo vazio treme quando falta resposta.
+- **Backend:** migração `comunidade/0006` (`Comunidade.cor`, `ParticipanteComunidade`, `PedidoEntrada`) e rotas `POST|DELETE /api/social/comunidades/<id>/entrar/` e `POST /api/social/comunidades/<id>/pedidos/<pedido>/`.
+
+## Comunidades: nova tela de conversa e plano de fundo em gradiente
+
+- **Plano de fundo:** gradiente animado "sheen" do Gradient Lab (backgrounds.supply) nos tons Noite, Grafite e Cinza-escuro (ângulo 60°, suavidade 0,9, brilho 0,7, largura 1,8, velocidade 0,25). Sem internet fica um gradiente equivalente em CSS; com "reduzir movimento" ligado no sistema, o gradiente fica parado.
+- **Layout fixo na página (protótipo):** no Social só rolam as publicações e a lista de membros; o campo "O que está acontecendo?" fica fixo embaixo. As mensagens seguem a ordem de conversa, com a mais nova perto do campo, separadas por data ("Hoje, 01 de dezembro") e com a saudação "Bem-vindo(a) à comunidade de …" no início.
+- **Canais:** "# Geral" e "Eventos" em cada comunidade. "Filtrar por" tem mais recentes, mais antigas e populares.
+- **Campo de mensagem:** o "+" abre Enquete, Link e Mídia. Enter publica e Shift+Enter quebra a linha. A imagem pode ser escolhida, arrastada ou colada (JPG, PNG, GIF ou WebP de até 5 MB), com "Alterar" e "×" na prévia.
+- **Criar enquete (modal):** pergunta, de 2 a 6 respostas e duração (1 hora a 7 dias, ou sem prazo). Depois do prazo, a enquete mostra o resultado e não aceita mais votos.
+- **Comentários:** "Comentários (02)" dentro da publicação, com "Responder" e respostas ligadas por uma linha.
+- **Cartão da comunidade:** banner, ícone, selo de comunidade oficial, número de membros, botões do Instagram e do WhatsApp do curso e a engrenagem com "Editar comunidade" (banner, ícone, nome e links oficiais) e "Excluir comunidade" (com confirmação).
+- **Membros:** ADMINISTRADORES (com "· Você") e MEMBROS em um cartão próprio. No painel lateral: "Explorar" (em breve), "SUAS COMUNIDADES" e "Criar comunidade".
+- **Backend:** migração `comunidade/0005` (`Comunidade.banner/icone/verificada/instagram/whatsapp`, `Postagem.canal/imagem/encerra_em`, `Comentario.resposta_a`), `MEDIA_ROOT` (pasta `media/`, fora do Git), rotas `PATCH|DELETE /api/social/comunidades/<id>/` e `GET /api/social/arquivos/<tipo>/<id>/`.
+
+## Comunidades: ajustes do protótipo
+
+- **Nova publicação:** "Publicar" sempre visível (habilita quando há conteúdo); ferramentas emoji, link e enquete. O campo de link ("Insira o link ou arraste o conteúdo até aqui") aceita arrastar um link de outra aba ou documento; texto solto vai para a mensagem.
+- **Enquete:** o campo principal vira "Título da enquete", com o bloco ENQUETE (Opção 1, Opção 2, "Adicionar opção", até 6).
+- **Filtrar por:** mais recentes, mais antigas ou populares (curtidas + comentários).
+- **Ações da publicação (⋮):** nas suas, "Editar publicação" (no próprio cartão; aparece "· editada") e "Excluir publicação"; nas dos outros, "Ocultar publicação" (some só para você). A equipe (staff) também pode excluir qualquer publicação.
+- **Adicionar membros:** administradores da comunidade e a equipe adicionam alunos cadastrados de outros cursos, com busca por nome, RA ou curso.
+- O botão de compartilhar saiu do cartão, como no protótipo.
+- **Backend:** migração `comunidade/0004` (`Postagem.editada_em`, `MembroComunidade`, `PostagemOculta`); novas rotas `PATCH /api/social/postagens/<id>/`, `POST|DELETE /api/social/postagens/<id>/ocultar/`, `GET /api/social/comunidades/<id>/candidatos/` e `POST /api/social/comunidades/<id>/membros/`.
+
+## Social → Comunidades
+
+- **Novo módulo Social** no trilho (como no protótipo): painel lateral com Conexões (em breve), a lista de COMUNIDADES (canais com `#`) e "Criar comunidade" (professores/equipe).
+- **Canal da comunidade:** nova publicação com texto, emoji, link e enquete (2 a 6 opções); "Filtrar por" mais recente, mais curtidas ou mais comentadas; publicações com autor, tempo relativo, papel, link, curtidas, comentários e botão de compartilhar (copia o link `#social/<comunidade>/<publicação>`). Enquetes mostram o percentual de cada opção e destacam o seu voto (dá para mudar).
+- **Membros:** administradores (professores que criam a comunidade ou publicam nela) e os estudantes do curso vinculado, com a contagem total.
+- Ler é aberto; publicar, curtir, votar e comentar exigem login. A pesquisa do cabeçalho busca nas publicações da comunidade aberta.
+- **Backend:** modelos `Comunidade`, `AdministradorComunidade`, `Postagem`, `OpcaoEnquete`, `VotoEnquete`, `Curtida` e `Comentario` (app `comunidade`, migrações `0002` e `0003`, que cria as comunidades Inteligência Artificial e Engenharia de Software) e a API `/api/social/`.
+- **Inicialização mais segura:** `INICIAR.bat` (na pasta `SIMPA`) aplica as migrações e sobe o servidor novo; se as tabelas da Comunidade não existirem, a seção mostra a instrução para rodar `python manage.py migrate`; os arquivos JS/CSS do painel levam a versão no endereço (`?v=`), para o navegador não usar cópias antigas do cache. O `requirements.txt` passa a aceitar o Django 6.x.
+- **Intervenções:** ao arrastar, a área de soltar cobre toda a lista do quadro de destino com fundo translúcido (Cinza-escuro a 50%), como no protótipo.
+
+## Ajustes do Dashboard e da tipografia
+
+- Removidos os botões "Pergunte ao Atlas" dos quatro gráficos do Dashboard; os cartões dos gráficos ficaram 54px mais baixos.
+- O texto de 16px (estilo "p" do protótipo) voltou para SIMPA Sans Regular (peso 400). Rótulos (13,33px) e números dos indicadores seguem em Medium.
+
 ## Instalação documentada
 
 - `SIMPA/django_backend/requirements.txt` com as dependências do sistema (Django, Django REST Framework, python-dotenv e o driver do PostgreSQL `psycopg2-binary`).
