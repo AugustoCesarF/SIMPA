@@ -1,0 +1,10 @@
+# Dependências do SIMPA (backend Django + interface)
+# Instalação: pip install -r SIMPA/django_backend/requirements.txt
+django>=5.2,<7.0
+djangorestframework>=3.15
+python-dotenv>=1.0
+# Driver do PostgreSQL. A versão "binary" já vem compilada (não precisa de
+# compilador no Windows) e fornece o mesmo módulo psycopg2.
+psycopg2-binary>=2.9
+# SDK da OpenAI (Atlas, o agente do SIMPA)
+openai>=3.60

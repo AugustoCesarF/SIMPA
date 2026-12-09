@@ -1,0 +1,31 @@
+{% load static %}<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>{% block titulo %}Faça login{% endblock %} · SIMPA</title>
+    <link rel="icon" href="{% static 'simpa/icons/logo-simpa.svg' %}" type="image/svg+xml">
+    <link rel="stylesheet" href="{% static 'simpa/fonts/simpa-sans.css' %}">
+    <link rel="stylesheet" href="{% static 'simpa/movimento.css' %}?v={{ versao_estaticos }}">
+    <link rel="stylesheet" href="{% static 'simpa/entrar.css' %}?v={{ versao_estaticos }}">
+</head>
+<body>
+{% include "partes/fundo_gradiente.html" %}
+    <main class="acesso" aria-labelledby="tituloAcesso">
+        <img class="acesso-logo" src="{% static 'simpa/icons/logo-simpa.svg' %}" width="46" height="34" alt="SIMPA">
+        <h1 id="tituloAcesso">{% block cabecalho %}Faça login{% endblock %}</h1>
+        {% for mensagem in messages %}
+            <p class="aviso {% if mensagem.tags == 'error' %}erro{% else %}{{ mensagem.tags }}{% endif %}" role="{% if mensagem.tags == 'error' %}alert{% else %}status{% endif %}">{{ mensagem }}</p>
+        {% endfor %}
+        {% block conteudo %}{% endblock %}
+    </main>
+    <script>
+        // Evita envio duplo e mostra que o pedido está sendo processado
+        document.querySelectorAll("form").forEach(f => f.addEventListener("submit", () => {
+            const b = f.querySelector('button[type="submit"]');
+            if (b) b.setAttribute("aria-busy", "true");
+        }));
+    </script>
+</body>
+</html>

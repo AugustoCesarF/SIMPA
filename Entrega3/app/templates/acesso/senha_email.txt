@@ -1,0 +1,11 @@
+{% autoescape off %}Olá, {{ user.get_full_name|default:user.get_username }}.
+
+Recebemos um pedido para criar uma nova senha na sua conta do SIMPA.
+Para continuar, abra o link abaixo:
+
+{{ protocol }}://{{ domain }}{% url 'senha_nova' uidb64=uid token=token %}
+
+Se você não pediu isso, ignore este e-mail: sua senha continua a mesma.
+
+— SIMPA
+{% endautoescape %}

@@ -1,0 +1,17 @@
+{% extends "acesso/base.html" %}
+{% block titulo %}Recuperar senha{% endblock %}
+{% block cabecalho %}Recuperar senha{% endblock %}
+{% block conteudo %}
+    <p class="acesso-texto">Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.</p>
+    <form method="post" novalidate>
+        {% csrf_token %}
+        <div class="campo">
+            <label class="rotulo" for="id_email">E-mail</label>
+            <input class="entrada" id="id_email" name="email" type="email" autocomplete="email" placeholder="Insira o seu e-mail"
+                   value="{{ form.email.value|default:'' }}" required autofocus {% if form.email.errors %}aria-invalid="true"{% endif %}>
+            {% for e in form.email.errors %}<p class="erro-campo">{{ e }}</p>{% endfor %}
+        </div>
+        <button class="botao botao-primario" type="submit"><span>Enviar link</span></button>
+    </form>
+    <a class="link voltar" href="{% url 'login' %}">Voltar para o login</a>
+{% endblock %}

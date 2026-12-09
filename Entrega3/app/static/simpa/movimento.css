@@ -1,0 +1,17 @@
+/* SIMPA — tokens de movimento. Mesmos valores em todos os módulos e nas telas de acesso.
+   Os nomes antigos (--mov-*) continuam válidos para não quebrar nada que já use eles.
+   Quem define as transições é cada componente (painel.css, entrar.css), sempre com estes tokens. */
+:root {
+    --dur-micro: 120ms;     /* pressionar, marcar, trocar ícone */
+    --dur-rapido: 180ms;    /* menus, saídas, foco, cor de botões */
+    --dur-medio: 260ms;     /* entradas padrão, toasts, modais, mensagens */
+    --dur-lento: 420ms;     /* trocas de comunidade e de conversa, cartões grandes */
+    --dur-grafico: 700ms;   /* gráficos e barras que crescem */
+    --ease-saida: cubic-bezier(0.16, 1, 0.3, 1);     /* entradas: desacelera ao chegar */
+    --ease-entrada: cubic-bezier(0.7, 0, 0.84, 0);   /* saídas: acelera ao sair */
+    --ease-suave: cubic-bezier(0.65, 0, 0.35, 1);    /* trocas no lugar: cor, borda, foco */
+
+    --mov-saida: var(--ease-saida);
+    --mov-rapido: var(--dur-rapido);
+    --mov-medio: var(--dur-medio);
+}
