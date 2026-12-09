@@ -280,6 +280,9 @@ DEMO_ALUNOS = [
     {"id": 9, "nome": "Isabela Moraes", "ra": "2026009", "email": "isabela.moraes@aluno.edu.br", "turma": "ES 2º Período - Turma A", "curso": "Engenharia de Software"},
     {"id": 10, "nome": "João Pedro Santos", "ra": "2026010", "email": "joao.santos@aluno.edu.br", "turma": "IA 2º Período - Turma A", "curso": "Inteligência Artificial"},
     {"id": 11, "nome": "Júlia Reis", "ra": "2026011", "email": "julia.reis@aluno.edu.br", "turma": "IA 2º Período - Turma B", "curso": "Inteligência Artificial"},
+    {"id": 12, "nome": "Lucas Vieira Campos", "ra": "2026012", "email": "lucas.campos@aluno.edu.br", "turma": "EC 2º Período - Turma A", "curso": "Engenharia Civil"},
+    {"id": 13, "nome": "Marina Toledo Prado", "ra": "2026013", "email": "marina.prado@aluno.edu.br", "turma": "EC 2º Período - Turma A", "curso": "Engenharia Civil"},
+    {"id": 14, "nome": "Otávio Brandão Leite", "ra": "2026014", "email": "otavio.leite@aluno.edu.br", "turma": "EC 2º Período - Turma A", "curso": "Engenharia Civil"},
 ]
 
 DEMO_DISCIPLINAS = [
@@ -313,6 +316,12 @@ DEMO_MATRICULAS = [
     {"aluno_id": 10, "aluno": "João Pedro Santos", "disciplina": "Banco de Dados", "n1": 5.5, "n2": 5.0, "n3": 4.5, "faltas": 7, "media": 5.0, "situacao": "Recuperação"},
     {"aluno_id": 11, "aluno": "Júlia Reis", "disciplina": "Inteligência Artificial", "n1": 9.0, "n2": 8.5, "n3": 9.5, "faltas": 2, "media": 9.0, "situacao": "Aprovado"},
     {"aluno_id": 11, "aluno": "Júlia Reis", "disciplina": "Matemática Discreta", "n1": 9.5, "n2": 8.5, "n3": 9.0, "faltas": 2, "media": 9.0, "situacao": "Aprovado"},
+    {"aluno_id": 12, "aluno": "Lucas Vieira Campos", "disciplina": "Matemática Discreta", "n1": 7.0, "n2": 6.5, "n3": 7.5, "faltas": 4, "media": 7.0, "situacao": "Aprovado"},
+    {"aluno_id": 12, "aluno": "Lucas Vieira Campos", "disciplina": "Projeto Integrador", "n1": 8.0, "n2": 7.5, "n3": 8.0, "faltas": 2, "media": 7.8, "situacao": "Aprovado"},
+    {"aluno_id": 13, "aluno": "Marina Toledo Prado", "disciplina": "Matemática Discreta", "n1": 4.5, "n2": 5.0, "n3": 4.0, "faltas": 11, "media": 4.5, "situacao": "Reprovado"},
+    {"aluno_id": 13, "aluno": "Marina Toledo Prado", "disciplina": "Projeto Integrador", "n1": 6.0, "n2": 5.0, "n3": 5.5, "faltas": 8, "media": 5.5, "situacao": "Recuperação"},
+    {"aluno_id": 14, "aluno": "Otávio Brandão Leite", "disciplina": "Matemática Discreta", "n1": 6.0, "n2": 6.5, "n3": 6.0, "faltas": 6, "media": 6.2, "situacao": "Aprovado"},
+    {"aluno_id": 14, "aluno": "Otávio Brandão Leite", "disciplina": "Banco de Dados", "n1": 5.5, "n2": 6.0, "n3": 6.5, "faltas": 7, "media": 6.0, "situacao": "Aprovado"},
 ]
 
 def demo_alunos(request):

@@ -19,7 +19,7 @@ class SocialComunidadesTestCase(TestCase):
     def test_comunidades_iniciais_e_membros_do_curso(self):
         r = self.client.get("/api/social/comunidades/")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual({c["nome"] for c in r.data["comunidades"]}, {"Inteligência Artificial", "Engenharia de Software"})
+        self.assertEqual({c["nome"] for c in r.data["comunidades"]}, {"Inteligência Artificial", "Engenharia de Software", "Engenharia Civil"})
         self.assertFalse(r.data["usuario"]["autenticado"])
         # Sem estudantes no banco: membros vêm da demonstração do curso
         m = self.client.get(f"/api/social/comunidades/{self.ia.id}/membros/").data

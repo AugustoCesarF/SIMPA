@@ -3,7 +3,7 @@ from pathlib import Path
 
 from django.conf import settings
 
-ESTATICOS = ("painel.js", "painel.css", "gps.js", "social.js", "atlas.js", "entrar.css")
+ESTATICOS = ("movimento.js", "movimento.css", "painel.js", "painel.css", "gps.js", "social.js", "atlas.js", "entrar.css")
 
 
 def versao_estaticos(request=None):

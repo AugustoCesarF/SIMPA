@@ -26,8 +26,4 @@
         </label>
         <button class="botao botao-primario" type="submit"><span>Entrar</span></button>
     </form>
-    <div class="divisor" role="separator"><span>Ou entre com</span></div>
-    <a class="botao" href="{% url 'login_google' %}{% if proximo %}?next={{ proximo|urlencode }}{% endif %}">
-        <img src="{% static 'simpa/icons/google.svg' %}" alt=""><span>Google</span>
-    </a>
 {% endblock %}

@@ -32,6 +32,11 @@ class Mensagem(models.Model):
     # Ferramentas usadas para responder (registro para auditoria)
     ferramentas = models.JSONField(default=list, blank=True)
     motor = models.CharField(max_length=60, blank=True)
+    # Etapas de raciocínio mostradas pelo modelo antes da resposta (resumo, quando o modelo oferece)
+    raciocinio = models.TextField(blank=True)
+    tempo_raciocinio = models.FloatField(null=True, blank=True)
+    # A pessoa parou a resposta no meio (botão Parar): o texto é o que chegou a ser escrito
+    interrompida = models.BooleanField(default=False)
     criada_em = models.DateTimeField(auto_now_add=True)
 
     class Meta:

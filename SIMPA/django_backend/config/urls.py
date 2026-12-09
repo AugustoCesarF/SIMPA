@@ -21,8 +21,6 @@ urlpatterns = [
     # Telas de acesso (protótipo "Login")
     path("login/", acesso.entrar, name="login"),
     path("sair/", acesso.sair, name="sair"),
-    path("login/google/", acesso.google_inicio, name="login_google"),
-    path("login/google/retorno/", acesso.google_retorno, name="login_google_retorno"),
     path("senha/esqueci/", acesso.senha_esqueci, name="senha_esqueci"),
     path("senha/enviada/", acesso.senha_enviada, name="senha_enviada"),
     path("senha/nova/<uidb64>/<token>/", acesso.senha_nova, name="senha_nova"),

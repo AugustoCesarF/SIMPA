@@ -403,6 +403,104 @@ def propor_intervencao(ctx, aluno, tipo, responsavel="", prazo=""):
     }
 
 
+# ---------------------------------------------------------------------------
+# Gráficos na conversa (os mesmos do Dashboard)
+# ---------------------------------------------------------------------------
+TIPOS_GRAFICO = ["distribuicao", "dispersao", "proporcao", "comparacao"]
+METRICAS_GRAFICO = {"media": "média", "frequencia": "frequência", "risco": "risco de evasão"}
+FAIXAS_RISCO = [(0, 30, "até 30%"), (30, 60, "30% a 60%"), (60, 100.01, "60% ou mais")]
+FAIXAS_POR_METRICA = {"media": FAIXAS_MEDIA, "frequencia": FAIXAS_FREQUENCIA, "risco": FAIXAS_RISCO}
+
+
+def _media_de(valores, casas=1):
+    valores = [v for v in valores if v is not None]
+    return round(statistics.mean(valores), casas) if valores else None
+
+
+def gerar_grafico(ctx, tipo, curso="", metrica="media", agrupar="status"):
+    """
+    Monta um gráfico para a conversa. O modelo recebe só o resumo (contagens, médias e
+    correlação); os dados de cada aluno vão no ``_anexo``, que vira o cartão do gráfico.
+    """
+    ctx.exigir_alunos()
+    if tipo not in TIPOS_GRAFICO:
+        return {"encontrado": False, "mensagem": "Tipo de gráfico inválido.", "tipos": TIPOS_GRAFICO}
+    metrica = metrica if metrica in METRICAS_GRAFICO else "media"
+    agrupar = agrupar if agrupar in ("status", "curso") else "status"
+    todos = ctx.alunos
+    cursos = sorted({a["curso"] for a in todos})
+    alunos, nome_curso = todos, None
+    if curso and tipo != "comparacao":
+        nome_curso = encontrar_curso(todos, curso)
+        if not nome_curso:
+            return {"encontrado": False, "mensagem": f"Não encontrei o curso “{curso}”.", "cursos": cursos}
+        alunos = [a for a in todos if a["curso"] == nome_curso]
+    resumos = [
+        {k: r[k] for k in ("id", "nome", "matricula", "curso", "media", "frequencia", "risco", "status")}
+        for r in (painel.resumir_aluno(a) for a in alunos)
+    ]
+    escopo = nome_curso or "Todos os cursos"
+    anexo = {"grafico": tipo, "cursos": cursos, "curso": nome_curso, "subtitulo": f"{escopo} · {len(resumos)} alunos"}
+
+    if tipo == "distribuicao":
+        series = {}
+        for r in resumos:
+            if r[metrica] is not None:
+                series.setdefault(r["curso"], []).append(r[metrica])
+        resumo = {
+            c: {"alunos": len(v), "media": _media_de(v), "por_faixa": _faixas(v, FAIXAS_POR_METRICA[metrica])}
+            for c, v in series.items()
+        }
+        titulo = f"Distribuição de {METRICAS_GRAFICO[metrica]}"
+        anexo |= {"metrica": metrica, "series": series}
+    elif tipo == "dispersao":
+        pontos = [r for r in resumos if r["media"] is not None and r["frequencia"] is not None]
+        baixos = sorted((r for r in pontos if r["media"] < 6 and r["frequencia"] < 75), key=lambda r: -r["risco"])
+        resumo = {
+            "alunos_no_grafico": len(pontos),
+            "correlacao_media_frequencia": _correlacao([(r["media"], r["frequencia"]) for r in pontos]),
+            "media_abaixo_de_6_e_frequencia_abaixo_de_75": len(baixos),
+            "nesse_grupo": [r["nome"] for r in baixos[:5]],
+        }
+        titulo = "Média × frequência"
+        anexo |= {"pontos": pontos}
+    elif tipo == "proporcao":
+        if agrupar == "status":
+            contagem = Counter(r["status"] for r in resumos)
+            fatias = [{"nome": s, "valor": contagem.get(s, 0)} for s in painel.ORDEM_STATUS
+                      if contagem.get(s, 0) or s != "Sem dados"]
+            titulo = "Proporção por nível de risco"
+        else:
+            contagem = Counter(r["curso"] for r in resumos)
+            fatias = [{"nome": c, "valor": n} for c, n in sorted(contagem.items())]
+            titulo = "Proporção por curso"
+        total = sum(f["valor"] for f in fatias) or 1
+        resumo = {f["nome"]: f"{f['valor']} ({round(f['valor'] / total * 100, 1)}%)" for f in fatias}
+        anexo |= {"agrupar": agrupar, "fatias": fatias}
+    else:  # comparacao: sempre entre todos os cursos
+        por_curso = []
+        for c in cursos:
+            grupo = [r for r in resumos if r["curso"] == c]
+            por_curso.append({
+                "curso": c, "alunos": len(grupo),
+                "media": _media_de(r["media"] for r in grupo),
+                "frequencia": _media_de(r["frequencia"] for r in grupo),
+                "risco": _media_de((r["risco"] for r in grupo), 0),
+                "criticos": sum(1 for r in grupo if r["status"] == "Crítico"),
+            })
+        resumo = por_curso
+        titulo = f"Comparação entre cursos · {METRICAS_GRAFICO[metrica].capitalize()}"
+        anexo |= {"metrica": metrica, "por_curso": por_curso, "subtitulo": f"{len(cursos)} cursos · {len(resumos)} alunos"}
+
+    anexo["titulo"] = titulo
+    return {
+        "encontrado": True, "grafico": tipo, "titulo": titulo, "curso": escopo,
+        "total_alunos": len(resumos), "resumo": resumo,
+        "mensagem": "O gráfico aparece como cartão na conversa; comente o que ele mostra sem repetir todos os números.",
+        "_anexo": anexo,
+    }
+
+
 # Esquemas para a OpenAI (strict: todos os campos obrigatórios, sem extras)
 def _esquema(propriedades):
     return {
@@ -463,10 +561,26 @@ DEFINICOES = {
             "prazo": {"type": "string", "description": "Prazo no formato AAAA-MM-DD, ou vazio."},
         },
     },
+    "gerar_grafico": {
+        "funcao": gerar_grafico,
+        "alunos": True,
+        "status": "Montando o gráfico",
+        "descricao": "Mostra um gráfico na conversa, no estilo do Dashboard: distribuicao (densidade de uma métrica "
+                     "por curso), dispersao (média × frequência, um ponto por aluno), proporcao (alunos por nível "
+                     "de risco ou por curso) ou comparacao (uma métrica lado a lado entre os cursos).",
+        "parametros": {
+            "tipo": {"type": "string", "enum": TIPOS_GRAFICO},
+            "curso": {"type": "string", "description": "Nome do curso; vazio para todos (ignorado em comparacao)."},
+            "metrica": {"type": "string", "enum": list(METRICAS_GRAFICO),
+                        "description": "Usada em distribuicao e comparacao."},
+            "agrupar": {"type": "string", "enum": ["status", "curso"], "description": "Usado em proporcao."},
+        },
+    },
 }
 
 
 def ferramentas_openai(ctx):
+    """Ferramentas para o modelo (as que mexem com alunos só para quem pode vê-los)."""
     return [
         {
             "type": "function",
@@ -491,11 +605,15 @@ def executar(ctx, nome, argumentos):
         return {"erro": str(e)}, None
     except TypeError:
         return {"erro": "Argumentos inválidos."}, None
-    return resultado, anexo_de(nome, resultado)
+    # Dados só do cartão (ex.: um ponto por aluno no gráfico) não vão para o modelo
+    dados_cartao = resultado.pop("_anexo", None) if isinstance(resultado, dict) else None
+    return resultado, anexo_de(nome, resultado, dados_cartao)
 
 
-def anexo_de(nome, resultado):
+def anexo_de(nome, resultado, dados_cartao=None):
     """Cartão exibido junto da resposta."""
+    if nome == "gerar_grafico" and resultado.get("encontrado") and dados_cartao:
+        return {"tipo": "grafico", **dados_cartao}
     if nome == "localizar_no_campus" and resultado.get("encontrado"):
         return {
             "tipo": "mapa",

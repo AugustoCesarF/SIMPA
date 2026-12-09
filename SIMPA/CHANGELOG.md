@@ -1,5 +1,117 @@
 # Registro de Alterações (Changelog)
 
+## Últimas alterações: dados sintéticos, três cursos, rotas no Mapa e fim do login com Google
+
+- **Login sem Google:** saíram o botão "Ou entre com Google", as rotas `/login/google/` e `/login/google/retorno/`, o código de OAuth em `config/acesso.py` e as variáveis `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` (settings e `.env.example`). O acesso é só por e-mail (ou usuário) e senha. O ícone `icons/google.svg` não é mais usado.
+- **Alunos sintéticos com nome completo:** os 120 alunos do dataset ("Estudante Sintético 001"…) recebem um nome completo aleatório e único, com prenome (às vezes composto) e dois sobrenomes, como "Tatiane Lima Fonseca". O sorteio usa semente fixa: o mesmo aluno tem o mesmo nome em qualquer computador.
+- **RA com prefixo 202:** as matrículas do dataset trocam "AES" por "202" ("AES0001" vira "2020001").
+- **Três cursos:** os alunos do dataset são divididos em partes iguais entre **Engenharia de Software**, **Inteligência Artificial** e **Engenharia Civil** (40 em cada, sorteio fixo). Nova comunidade **Engenharia Civil** (roxa, verificada), com os alunos do curso como membros; a de Inteligência Artificial é garantida. Nos gráficos, cada curso tem sua cor (IA azul, ES vermelho, Eng. Civil roxo). Os dados de demonstração ganharam três alunos de Engenharia Civil.
+- **Como aplicar:** basta rodar `python manage.py migrate` (o `INICIAR.bat` já faz isso). As migrações `estudantes/0003_dados_sinteticos` e `comunidade/0007_engenharia_civil` atualizam os bancos que já têm o dataset, e o `importar_dataset` já grava nomes, RAs e cursos novos. Para um banco importado depois da migração, use `python manage.py atualizar_dados_sinteticos` (os comandos antigos `renomear_estudantes_sinteticos` e `criar_curso_ia` fazem o mesmo). Alunos cadastrados à mão não mudam. Código em `estudantes/sinteticos.py`.
+- **Mapa: rotas entre blocos e serviços:** na navegação, os campos **Saindo de** e **Indo para** aceitam a minha localização, os blocos, os pontos de referência e os serviços do campus (Biblioteca, Secretaria, Praça de Alimentação…; o serviço leva ao bloco onde fica). Saindo de um lugar do campus, a rota não depende do GPS: o cartão mostra o tempo, a distância a pé e todos os passos de uma vez. Quando origem e destino ficam no mesmo prédio, o cartão avisa e mostra o piso e a sala. Sem permissão de localização, a navegação continua aberta e pede para escolher de onde a pessoa está saindo.
+- **Intervenções:** o estado vazio de EM INTERVENÇÃO mostra só "Nenhum aluno em intervenção."
+- **Atlas:** Parar a resposta, Editar a pergunta, gráficos do Dashboard dentro da conversa e "Pergunte ao Atlas" ao selecionar um motivo na análise de risco voltaram a este código (ver as seções abaixo). Comparações e gráficos já incluem Engenharia Civil.
+- **Testes:** novos testes dos dados sintéticos (nomes únicos, RA 202, três cursos iguais, comando idempotente) e do login sem Google; testes antigos de nomes e do curso de IA foram trocados.
+
+## Atlas mais simples: sem modo agente, com Parar, Editar e "Pergunte ao Atlas" na análise de risco
+
+- **Sem modo agente:** o Atlas não assume mais o cursor nem age nas telas. Saíram a ferramenta `executar_no_painel`, as ferramentas de painel do modo local (`mover_para_intervencao`, `tirar_da_intervencao`, `abrir_aluno_no_painel`, `mostrar_alunos_no_painel`, `abrir_tela`, `preencher_intervencao`), o cartão "Ações no painel" e o arquivo `agente.js`. Pedidos como "Coloque o X em intervenção" agora recebem a análise do aluno na conversa. Gráficos e a proposta de intervenção (que só grava com **Confirmar**) continuam. Conversas antigas com cartões de plano abrem normalmente (o cartão não aparece).
+- **Parar a resposta:** enquanto o Atlas escreve, o botão de enviar vira **Parar** (Esc no campo também para). O servidor encerra a resposta no próximo trecho, fecha a conexão com o modelo (o Ollama para de gerar) e salva o texto até ali, marcado como "Resposta interrompida". Se a página for fechada no meio, a parte já escrita também fica salva. Rota nova: `POST /api/atlas/parar/`; cada pergunta leva um identificador (`pedido`).
+- **Editar a pergunta:** passe o mouse sobre uma pergunta enviada e clique no lápis. Ao enviar a nova versão, ela e tudo o que veio depois são substituídos, e o Atlas responde de novo (`editar` em `POST /api/atlas/mensagens/`). Editar não conta duas vezes no limite diário.
+- **Pergunte ao Atlas na análise de risco** (como no vídeo de lançamento): ao selecionar o texto de um motivo (ou clicar nele), aparece um popover com **Pergunte ao Atlas** e **Copiar**. A recomendação chega dentro da própria janela, com "Analisando <aluno>" enquanto ele trabalha, **Parar** e **Continuar no Atlas** (a conversa fica salva na lista do Atlas).
+- Campo novo `Mensagem.interrompida` (migração `atlas/0003_interrompida`): rode `python manage.py migrate`.
+- 12 testes novos; os do modo agente saíram.
+
+## Atlas: raciocínio resumido em frases de status
+
+- O texto do raciocínio do modelo não é mais mostrado nem salvo. Enquanto ele pensa, a linha de status do Atlas diz em poucas palavras o que está fazendo ("Entendendo o pedido", "Analisando notas e frequência", "Pensando na melhor intervenção", "Preparando o gráfico"…), com a mesma animação das outras etapas. Ao terminar, fica só "Pensou por N s" acima da resposta.
+- A frase é montada no servidor (`ResumoDoRaciocinio`): usa o título da etapa quando o modelo dá um em português (resumos da OpenAI) e, senão, palavras-chave do trecho mais recente, em português ou inglês (modelos locais costumam pensar em inglês). A frase troca no máximo a cada 1,2 s, para não piscar.
+- O raciocínio continua ligado no modelo (melhora as respostas); `ATLAS_RACIOCINIO=0` desliga.
+- 4 testes novos; os de raciocínio foram atualizados.
+
+## Atlas: melhor entendimento com modelos locais
+
+Modelos locais pequenos erravam a ferramenta, ignoravam pedidos ou "esqueciam" as instruções. Mudanças, só para o modo local (com a OpenAI nada muda):
+
+- **Comandos claros não dependem do modelo:** pedidos que as regras do modo simples reconhecem com segurança ("Coloque X em intervenção", "Abra o aluno X", "Mostre os alunos críticos de X", "Onde fica a biblioteca?", "Mostre a distribuição…") executam a ferramenta antes de chamar o modelo. O resultado entra na conversa como se o modelo tivesse chamado a ferramenta, e ele só escreve a resposta. Se ele não escrever nada, entra o texto do modo simples.
+- **Ferramentas simples:** no lugar de `executar_no_painel` (uma lista de passos aninhada, difícil para modelos pequenos), o modelo local recebe ferramentas de um campo ou dois: `mover_para_intervencao`, `tirar_da_intervencao`, `abrir_aluno_no_painel`, `mostrar_alunos_no_painel`, `abrir_tela` e `preencher_intervencao`. Por baixo, todas montam o mesmo plano validado.
+- **Instruções enxutas** (`INSTRUCOES_LOCAL`), com uma tabela de "pedido → ferramenta", e histórico menor (6 mensagens), para caber na janela de contexto.
+- **Janela de contexto:** com menos de 24 GB de VRAM, o Ollama usa 4.096 tokens por padrão e corta o começo da conversa (onde ficam as instruções). O `atlas_verificar` mostra a janela do modelo e avisa quando ela é menor que 16.384; o servidor também registra esse aviso no terminal uma vez.
+- 7 testes novos.
+
+## Atlas: resposta interrompida pelo modelo
+
+- Quando o servidor interrompe a resposta (eventos `error`/`response.failed`), o Atlas lê o motivo que vem no evento (antes aparecia só "falha na resposta") e tenta a rodada de novo uma vez, se nada tinha sido escrito ainda.
+- Se falhar de novo, a mensagem mostra o motivo e, com modelo local, recomenda atualizar o Ollama (o Gemma 4 só chama ferramentas corretamente a partir da versão 0.20.2) ou testar outro modelo.
+- 2 testes novos.
+
+## Atlas com Ollama: correção do erro 400 depois de usar uma ferramenta
+
+- Com servidor local, os itens da resposta anterior voltam no formato mais simples (chamada de ferramenta só com `call_id`, `name` e `arguments`; texto como mensagem comum; sem blocos de raciocínio, ids e `status`). Antes eles voltavam no formato completo da OpenAI, que o Ollama recusava com `invalid_request_error` na segunda rodada.
+- A mensagem de pedido recusado (erro 400) mostra a explicação do servidor e, com modelo local, diz "O servidor local (`modelo`)" em vez de "A OpenAI".
+- 2 testes novos.
+
+## Atlas: mover alunos entre os quadros de Intervenções
+
+- O modo agente ganhou as ações `colocar_em_intervencao` e `encerrar_intervencao`. Pedidos como "Coloque a Isabela Moraes e a Júlia Reis em intervenção" ou "Tire o Bruno da intervenção" agora funcionam (antes o Atlas não tinha essa ação e ignorava o pedido).
+- Como isso grava dados, o Atlas pergunta antes, na pílula de status (**Confirmar** / **Cancelar**; Esc cancela). Depois de confirmado, ele abre Intervenções, rola a lista, marca os alunos e os arrasta de SEUS ALUNOS para EM INTERVENÇÃO (ou de volta) com o mesmo arraste do quadro; alunos que já estão no quadro de destino são pulados.
+- O cursor do Atlas rola listas com rolagem própria antes de clicar, e o mouse real não interfere num arraste em andamento.
+- O modo simples entende "coloque/mova/arraste … em intervenção" e "tire/encerre … da intervenção". `registrar_intervencao` continua sendo o formulário de Nova intervenção (tipo, responsável e prazo).
+- 3 testes novos.
+
+## Atlas: etapas de raciocínio
+
+- **Raciocínio visível:** enquanto o modelo pensa, a resposta do Atlas mostra o bloco **Pensando** com as etapas chegando ao vivo. Quando a resposta começa, o bloco recolhe para **Pensou por N s**; um clique abre as etapas de novo. Funciona com o Ollama (`think`, em modelos com raciocínio como Qwen3 e Gemma 4) e com a OpenAI (resumo do raciocínio, `reasoning.summary`).
+- O raciocínio e o tempo ficam salvos com a mensagem (campos novos `raciocinio` e `tempo_raciocinio`, migração `atlas/0002_raciocinio`) e aparecem ao reabrir a conversa. Ele não volta para o modelo nas perguntas seguintes.
+- Se o modelo não tiver raciocínio e recusar a opção, o Atlas repete o pedido sem ela e responde normalmente. `ATLAS_RACIOCINIO=0` no `.env` desliga o recurso.
+- O `atlas_verificar` testa o pedido com o raciocínio ligado e diz se o modelo enviou as etapas.
+- 5 testes novos.
+
+## Atlas com modelo local (Ollama)
+
+- **Modelo rodando no computador:** com `OPENAI_BASE_URL=http://localhost:11434/v1` no `.env`, o Atlas fala com o Ollama (ou outro servidor compatível com a API Responses da OpenAI) em vez da OpenAI. Sem custo e sem limite de uso; `OPENAI_API_KEY` pode ficar vazia e `OPENAI_MODEL` recebe o nome do modelo baixado (ex.: `qwen3:8b`). Todas as funções do Atlas continuam iguais (ferramentas, gráficos, ações no painel).
+- O campo `parallel_tool_calls`, que o Ollama não documenta, deixa de ser enviado ao servidor local, e o prazo de resposta sobe para 5 minutos (modelos locais são mais lentos e o primeiro pedido carrega o modelo na memória).
+- Mensagens de erro próprias para o servidor local: Ollama fechado ("confira se o Ollama está aberto") e modelo não baixado (`ollama pull <modelo>`). O `atlas_verificar` testa o servidor local sem exigir chave.
+- **Diagnóstico:** quando a falha não tem código HTTP, a mensagem do Atlas mostra o tipo e o motivo do erro (com chaves mascaradas), e o `atlas_verificar` passou a repetir o pedido completo do Atlas (streaming com todas as ferramentas).
+- 6 testes novos.
+
+## Atlas: gráficos na conversa e modo agente
+
+- **Gráficos na conversa:** nova ferramenta `gerar_grafico` mostra, como cartão, os gráficos do Dashboard com o mesmo visual (cores por curso, eixos, grade e dicas): distribuição de uma métrica por curso, dispersão média × frequência (um ponto por aluno; clicar abre a análise de risco), proporção por nível de risco ou por curso e comparação de uma métrica entre os cursos. Cada cartão tem "Ver no Dashboard" (abre o gráfico equivalente, com o mesmo eixo e curso) e "Ver os dados" (tabela com os valores). O modelo recebe só o resumo (contagens, médias e correlação); os dados de cada aluno vão apenas para o cartão.
+- **Modo agente:** nova ferramenta `executar_no_painel`. Quando a pessoa pede para o Atlas fazer algo nas telas ("Mostre os alunos críticos de Engenharia de Software", "Abra o aluno Bruno Henrique Lima", "Registre uma tutoria individual para…"), ele monta um plano (abrir tela, filtrar por curso ou status, pesquisar ou abrir um aluno, preencher uma intervenção) e o executa com um cursor virtual (`agente.js`), clicando nos mesmos botões que a pessoa. A tela ganha uma aura e uma pílula de status com o passo atual; o cartão do plano marca cada passo concluído.
+- **A pessoa no controle:** o Atlas para na hora com o botão **Parar**, com Esc ou com um clique em qualquer lugar da tela. Ele não grava nada: no registro de intervenção, só preenche o formulário (aluno, tipo, responsável e prazo) e devolve o controle com o botão **Salvar** em destaque; a intervenção só é registrada quando a própria pessoa clica em Salvar (Cancelar ou Esc descartam). Ao terminar, "Voltar ao Atlas" retorna à conversa.
+- **Validação no servidor:** cada passo é conferido antes de chegar ao navegador (aluno único, curso e tipo de intervenção existentes, prazo no formato certo); passos inválidos são ignorados e informados ao modelo. As duas ferramentas exigem permissão para ver dados de alunos, como as demais.
+- **Modo simples (sem chave da OpenAI):** pedidos diretos ("Abra…", "Mostre os alunos…", "Registre…") viram um plano no painel; perguntas sobre distribuição, histograma, correlação, dispersão, proporção ou comparação entre cursos passam a trazer o gráfico como cartão, além do texto. Perguntas comuns continuam sendo respondidas na conversa.
+- **Painel:** `painel.js` expõe as peças dos gráficos (`window.SIMPA_GRAFICO`) e alguns ganchos para o agente (`window.SIMPA_PAINEL`). O formulário de Nova intervenção aceita um aluno que ainda não está EM INTERVENÇÃO quando aberto pelo Atlas.
+- **Testes:** 18 testes novos cobrem os quatro gráficos, a separação entre resumo e dados do cartão, a validação do plano, o registro que só preenche (nenhuma intervenção é gravada), os esquemas estritos da OpenAI e as permissões.
+
+## Curso de Inteligência Artificial
+
+- O banco passa a ter dois cursos: metade dos alunos do dataset (60 de 120) é sorteada para Inteligência Artificial, e a outra metade continua em Engenharia de Software. O sorteio tem semente fixa (`estudantes/cursos.py`): todos do grupo recebem a mesma divisão.
+- `importar_dataset` já grava o curso sorteado, e importar de novo não desfaz a divisão. Se um dia o dataset trouxer o curso de IA de verdade, o sorteio deixa de ser usado.
+- Para banco que já existe: `python manage.py criar_curso_ia` move os alunos sorteados. Pode ser rodado mais de uma vez; alunos cadastrados à mão não mudam de curso.
+- Turmas, notas e frequências não mudam (as turmas já eram "Engenharia de Software / IA"). Filtros, legendas e gráficos do Dashboard e de Alunos mostram os dois cursos, e a comunidade Inteligência Artificial passa a listar os alunos do curso.
+- Testes novos cobrem o sorteio e o comando.
+
+## Correção: botão Publicar sumia na Comunidade
+
+- O botão de enviar (Publicar) da nova publicação ficava oculto enquanto o campo estava vazio, então parecia ter sumido (o caso da comunidade de Engenharia de Software). Agora ele aparece sempre para quem pode participar e só habilita quando há texto, link, imagem ou enquete, como descrito em "Comunidades: ajustes do protótipo".
+- Quem não participa da comunidade continua vendo "Pedir para entrar" no lugar da publicação, sem o botão.
+
+## Nomes brasileiros para os alunos sintéticos
+
+- Os alunos do dataset chamados "Estudante Sintético NNN" passam a ter nomes brasileiros, metade femininos e metade masculinos, em ordem aleatória (`estudantes/nomes.py`). A lista tem semente fixa: o mesmo aluno recebe sempre o mesmo nome e nenhum nome se repete.
+- `importar_dataset` já grava os nomes novos. Alunos importados antes são renomeados quando a importação roda de novo, sem duplicar registros.
+- Para banco que já existe: `python manage.py renomear_estudantes_sinteticos` troca só o nome, sem mexer em matrícula, CPF, notas ou demais dados. Pode ser rodado mais de uma vez.
+- O arquivo `simpa_visao_analitica.csv` dentro do zip do dataset ainda traz os nomes originais. O sistema não lê esse arquivo, e ele não foi alterado.
+- Testes novos cobrem a unicidade, a mistura de gêneros e o comando.
+
+## Sistema de animações único e ajuste da tela de Login
+
+- **Movimento unificado:** novo módulo `movimento.js` (expõe `window.SIMPA_MOV`) e `movimento.css`, com durações (`micro`, `rapido`, `medio`, `lento`, `grafico`) e curvas (`saida`, `entrada`, `suave`) compartilhadas. Painel, Social, Atlas, Mapa e telas de acesso usam esses tokens; os valores soltos (120 ms, 0.15 s, "ease-in", cubic-bezier próprios) saíram do código. Mapbox continua com as animações do próprio mapa.
+- **Atlas (micro interações):** a pergunta e a resposta entram em sequência ao enviar; cada bloco novo da resposta (parágrafo ou lista) aparece suavemente durante o streaming, sem redesenhar o texto que já chegou; o botão de enviar surge com um leve zoom; o ícone de copiar vira "check" por um instante; a conversa excluída sai antes da lista ser atualizada; trocar de conversa faz uma transição suave; o campo de mensagem ganha um anel de foco azul. Em "Nova conversa", a conversa atual some com suavidade e a tela inicial (saudação e sugestões) entra em sequência.
+- **Login:** o campo de texto tem só a borda de 1 px (Cinza-escuro) no repouso e a borda Azul no foco, sem o halo de 3 px e sem a troca de borda no passar do mouse, como no protótipo. O botão "Entrar com Google" e o divisor "Ou entre com" saíram da tela (as rotas OAuth continuam no servidor). Os campos preenchidos pelo navegador (autofill) não mostram mais arcos claros nos cantos: o fundo do autofill fica transparente e só o texto recebe a cor do sistema.
+- **Testes:** `test_tela_de_login` agora verifica que a tela não mostra o botão do Google.
+
 ## Entrada pela tela de Login
 
 - **Página inicial protegida:** `/` e `/dashboard/` exigem sessão. Quem abre o sistema sem estar conectado é direcionado para a tela de Login (`/login/?next=/`) e, depois de entrar, volta para a página pedida. Quem já está conectado vai direto para o painel.

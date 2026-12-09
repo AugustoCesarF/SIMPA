@@ -4,6 +4,7 @@
     "use strict";
 
     const U = window.SIMPA_UTIL;
+    const M = window.SIMPA_MOV;
     const CFG = window.SIMPA_MAPBOX || {};
     if (!U) return;
     const { $, $$, esc, toast, api, csrf, animar, semMovimento, trocarIcones } = U;
@@ -30,7 +31,8 @@
         seguir: false,
         direcaoBussola: null,
         usuario: null,         // marcador do usuário
-        rota: null,            // { ponto, origem: [lon, lat], quando }
+        rota: null,            // { ponto, destino, partida, origem: [lon, lat], quando }
+        partida: null,         // última origem escolhida (null = minha localização)
     };
     let carregando = null;
 
@@ -323,9 +325,9 @@
         if (!lista.hidden) {
             lista.hidden = true;
             det.hidden = false;
-            animar(det, [{ opacity: 0, transform: "translateX(12px)" }, { opacity: 1, transform: "none" }], { duration: 240 });
+            animar(det, [{ opacity: 0, transform: "translateX(12px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
         } else {
-            animar(det, [{ opacity: 0.4 }, { opacity: 1 }], { duration: 180 });
+            animar(det, [{ opacity: 0.4 }, { opacity: 1 }], { duration: M.DUR.rapido });
         }
         $(".gps-conteudo").scrollTop = 0;
         U.cascata($$(".gps-grupo > .rotulo, .gps-item", det), { passo: 35, max: 12, atraso: 80 });
@@ -346,7 +348,7 @@
     $("#gpsDetalhe").addEventListener("click", e => {
         if (e.target.closest("[data-voltar]")) { fecharDetalhe(true); renderizarLista(); return; }
         if (e.target.closest("[data-centralizar]")) { voarPara(estado.selecionado.ponto); return; }
-        if (e.target.closest("[data-rota]")) tracarRota(estado.selecionado.ponto);
+        if (e.target.closest("[data-rota]")) tracarRota(lugarDe(estado.selecionado.ponto, estado.selecionado.local));
     });
     function voarPara(p) {
         if (!estado.mapa) return;
@@ -391,7 +393,8 @@
         atualizarBotaoLocalizar();
     }
 
-    function desligarGPS() {
+    // `manterRota`: sem permissão de localização, a navegação continua aberta para a pessoa escolher a origem
+    function desligarGPS(manterRota = false) {
         if (estado.observador !== null) navigator.geolocation.clearWatch(estado.observador);
         estado.observador = null;
         estado.seguir = false;
@@ -400,7 +403,10 @@
         window.removeEventListener("deviceorientation", aoGirar);
         if (estado.usuario) { estado.usuario.remove(); estado.usuario = null; }
         if (estado.mapa && estado.mapa.getSource("precisao")) estado.mapa.getSource("precisao").setData(circulo(null));
-        limparRota();
+        if (estado.rota && !estado.rota.partida) {
+            if (manterRota) atualizarPasso(null, "Escolha em “Saindo de” onde você está", "Sem acesso à sua localização");
+            else limparRota();
+        }
         definirEstado("GPS desligado");
         atualizarBotaoLocalizar();
         if (!estado.selecionado) renderizarLista();
@@ -412,7 +418,7 @@
             3: "A localização demorou para responder. Tentando de novo…" }[erro.code] || "Erro de localização.";
         if (erro.code === 3 && estado.posicao) return;  // já temos uma posição; segue aguardando
         definirEstado(erro.code === 1 ? "Permissão negada" : erro.code === 3 ? "Aguardando sinal…" : "Sem sinal de GPS", erro.code === 3 ? "aviso" : "erro");
-        if (erro.code !== 3) { toast(msg, "erro"); if (erro.code === 1) desligarGPS(); }
+        if (erro.code !== 3) { toast(msg, "erro"); if (erro.code === 1) desligarGPS(true); }
     }
 
     // Bússola do aparelho (celular): indica para onde a pessoa está virada
@@ -468,7 +474,7 @@
             if (primeira) toast("Você está fora do campus. O mapa mostra sua posição e as rotas até os blocos.");
         }
         if (estado.seguir) seguirCamera(primeira);
-        if (estado.rota) {
+        if (estado.rota && !estado.rota.partida) {
             const pendente = estado.rota.pendente;  // "Como chegar" pedido antes do GPS achar a pessoa
             estado.rota.pendente = false;
             atualizarRota(Boolean(pendente));
@@ -514,11 +520,11 @@
         if (ligar) {
             painel.hidden = true;
             nav.hidden = false;
-            $$(".gps-cartao", nav).forEach((c, i) => animar(c, [{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: i * 60 }));
+            $$(".gps-cartao", nav).forEach((c, i) => animar(c, [{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio, delay: i * 60 }));
         } else {
             nav.hidden = true;
             painel.hidden = false;
-            animar(painel, [{ opacity: 0, transform: "translateX(-12px)" }, { opacity: 1, transform: "none" }], { duration: 260 });
+            animar(painel, [{ opacity: 0, transform: "translateX(-12px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
         }
     }
     function atualizarPasso(m, texto, dist) {
@@ -528,10 +534,10 @@
         if (icone.getAttribute("src") !== novo) icone.setAttribute("src", novo);
         $("#gpsPassoTexto").textContent = texto;
         $("#gpsPassoDistancia").textContent = dist;
-        if (mudou) animar($(".gps-passo-textos"), [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 220 });
+        if (mudou) animar($(".gps-passo-textos"), [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
     }
     function atualizarResumo(rota, metros, segundos) {
-        $("#gpsNavTitulo").textContent = `Indo para ${rota.ponto.nome}`;
+        $("#gpsNavTitulo").textContent = rota.partida ? `${rota.partida.nome} → ${rota.destino.nome}` : `Indo para ${rota.destino.nome}`;
         $("#gpsNavTempo").textContent = segundos == null ? "—" : fmtTempo(segundos);
         const chegada = segundos == null ? "" : new Date(Date.now() + segundos * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
         $("#gpsNavChegada").textContent = [chegada && `Chegada ${chegada}`, metros != null && fmtDist(metros)].filter(Boolean).join(" · ");
@@ -547,7 +553,7 @@
         const prox = passos[i];
         const falta = prox ? distancia(aqui, prox.maneuver.location) : distancia(aqui, coord(rota.ponto));
         if (!prox || prox.maneuver.type === "arrive") {
-            atualizarPasso({ type: falta < 40 ? "arrive" : "" }, falta < 40 ? `Chegando a ${rota.ponto.nome}` : "Siga em frente", fmtDist(falta));
+            atualizarPasso({ type: falta < 40 ? "arrive" : "" }, falta < 40 ? `Chegando a ${rota.destino.nome}` : "Siga em frente", fmtDist(falta));
         } else if (falta <= 35) {
             atualizarPasso(prox.maneuver, prox.maneuver.instruction || "Vire", fmtDist(falta));
         } else {
@@ -555,12 +561,83 @@
         }
     }
 
-    async function tracarRota(destino) {
-        estado.rota = { ponto: destino, pendente: !estado.posicao };
+    // ------------------------------------------------------------------
+    // Origem e destino: minha localização, blocos, pontos de referência e serviços.
+    // Um "lugar" é { chave, nome, ponto, local }: o serviço (local) é levado ao bloco onde fica.
+    // ------------------------------------------------------------------
+    function lugarDe(p, l = null) {
+        return l ? { chave: `l${l.id}`, nome: l.nome, ponto: p, local: l } : { chave: `p${p.id}`, nome: p.nome, ponto: p, local: null };
+    }
+    function lugares() {
+        const porNome = (a, b) => a.nome.localeCompare(b.nome, "pt-BR", { numeric: true });
+        const blocos = estado.pontos.filter(p => p.tipo === "bloco").map(p => lugarDe(p)).sort(porNome);
+        const refs = estado.pontos.filter(p => p.tipo === "referencia").map(p => lugarDe(p)).sort(porNome);
+        const servicos = estado.pontos.flatMap(p => p.locais.filter(ehServico).map(l => lugarDe(p, l))).sort(porNome);
+        return [...blocos, ...refs, ...servicos];
+    }
+    const rotuloLugar = x => x.local ? `${x.nome} (${x.ponto.nome})` : x.nome;
+    function acharLugar(chave) {
+        if (!chave || chave === "gps") return null;
+        const id = Number(chave.slice(1));
+        if (chave[0] === "p") { const p = estado.pontos.find(x => x.id === id); return p ? lugarDe(p) : null; }
+        for (const p of estado.pontos) { const l = p.locais.find(x => x.id === id); if (l) return lugarDe(p, l); }
+        return null;
+    }
+    function preencherTrajeto(rota) {
+        const lista = lugares();
+        // O destino pode ser um curso (que não está entre os serviços): entra na lista para aparecer selecionado
+        if (!lista.some(x => x.chave === rota.destino.chave)) lista.push(rota.destino);
+        const opcoes = itens => itens.map(x => `<option value="${x.chave}">${esc(rotuloLugar(x))}</option>`).join("");
+        const origem = $("#gpsOrigem"), destino = $("#gpsDestino");
+        origem.innerHTML = `<option value="gps">Minha localização</option>${opcoes(lista)}`;
+        destino.innerHTML = opcoes(lista);
+        origem.value = rota.partida ? rota.partida.chave : "gps";
+        destino.value = rota.destino.chave;
+        [origem, destino].forEach(s => s.sincronizar && s.sincronizar());
+    }
+    $("#gpsOrigem").addEventListener("change", e => {
+        if (!estado.rota) return;
+        estado.partida = acharLugar(e.target.value);
+        tracarRota(estado.rota.destino, estado.partida);
+    });
+    $("#gpsDestino").addEventListener("change", e => {
+        const destino = acharLugar(e.target.value);
+        if (estado.rota && destino) tracarRota(destino, estado.rota.partida);
+    });
+    function mostrarPassos(lista, aviso = "") {
+        const ol = $("#gpsPassos");
+        $(".gps-passo-atual").hidden = true;
+        ol.hidden = false;
+        ol.innerHTML = aviso ? `<li><img class="icone" src="${CFG.icones}ver-no-mapa.svg" alt=""><span>${esc(aviso)}</span></li>`
+            : lista.map(s => {
+                const ultimo = s.maneuver.type === "arrive";
+                const texto = ultimo ? `Chegada: ${estado.rota.destino.nome}` : s.maneuver.instruction || "Siga em frente";
+                return `<li><img class="icone" src="${CFG.icones}${iconeManobra(s.maneuver)}" alt=""><span>${esc(texto)}${!ultimo && s.distance ? `<small>${fmtDist(s.distance)}</small>` : ""}</span></li>`;
+            }).join("");
+        ol.scrollTop = 0;
+        U.cascata($$("li", ol), { passo: 30, max: 10 });
+    }
+    function mostrarPassoAtual() {
+        $("#gpsPassos").hidden = true;
+        $(".gps-passo-atual").hidden = false;
+    }
+
+    // `destino` e `partida` são lugares; sem partida, a rota sai da localização em tempo real
+    async function tracarRota(destino, partida = estado.partida) {
+        if (partida && partida.ponto.id === destino.ponto.id && partida.chave === destino.chave) partida = null;
+        estado.rota = { ponto: destino.ponto, destino, partida: partida || null, pendente: !partida && !estado.posicao };
+        const fonte = estado.mapa && estado.mapa.getSource("rota");
+        if (fonte) fonte.setData({ type: "FeatureCollection", features: [] });
+        preencherTrajeto(estado.rota);
         atualizarResumo(estado.rota, null, null);
-        atualizarPasso(null, estado.posicao ? "Calculando a rota…" : "Procurando sua localização…", "");
+        if (partida) {
+            mostrarPassos([], "Calculando a rota…");
+        } else {
+            mostrarPassoAtual();
+            atualizarPasso(null, estado.posicao ? "Calculando a rota…" : "Procurando sua localização…", "");
+        }
         mostrarNavegacao(true);
-        if (!estado.posicao) {
+        if (!partida && !estado.posicao) {
             if (estado.observador === null) ligarGPS();
             return;
         }
@@ -569,19 +646,35 @@
 
     async function atualizarRota(forcar = false) {
         const rota = estado.rota;
-        if (!rota || !estado.posicao) return;
-        const aqui = [estado.posicao.lon, estado.posicao.lat];
+        if (!rota) return;
+        const fixa = Boolean(rota.partida);  // de um lugar do campus até outro (não depende do GPS)
+        if (!fixa && !estado.posicao) return;
+        const aqui = fixa ? coord(rota.partida.ponto) : [estado.posicao.lon, estado.posicao.lat];
         const alvo = coord(rota.ponto);
         const falta = distancia(aqui, alvo);
-        if (falta < 20) {
-            toast(`Você chegou: ${rota.ponto.nome}.`, "sucesso");
-            limparRota();
-            return;
-        }
-        // Recalcula só se a pessoa andou o bastante desde o último cálculo
-        if (!forcar && rota.origem && distancia(aqui, rota.origem) < 15 && Date.now() - rota.quando < 30000) {
-            passoAtual(rota);
-            return;
+        if (fixa) {
+            if (rota.partida.ponto.id === rota.ponto.id) {
+                // Os dois ficam no mesmo bloco (ex.: Biblioteca e Bloco B): não há trajeto a pé
+                atualizarResumo(rota, null, null);
+                $("#gpsNavTempo").textContent = "Mesmo prédio";
+                $("#gpsNavChegada").textContent = "Sem trajeto a pé";
+                const local = rota.destino.local || rota.partida.local;
+                mostrarPassos([], local ? `${local.nome} fica em ${endereco(local, rota.ponto)}.` : `Você já está em ${rota.ponto.nome}.`);
+                voarPara(rota.ponto);
+                return;
+            }
+            if (!forcar && rota.geometria) return;
+        } else {
+            if (falta < 20) {
+                toast(`Você chegou: ${rota.destino.nome}.`, "sucesso");
+                limparRota();
+                return;
+            }
+            // Recalcula só se a pessoa andou o bastante desde o último cálculo
+            if (!forcar && rota.origem && distancia(aqui, rota.origem) < 15 && Date.now() - rota.quando < 30000) {
+                passoAtual(rota);
+                return;
+            }
         }
         if (rota.buscando) return;
         rota.buscando = true;
@@ -599,7 +692,11 @@
             rota.passos = (r.legs && r.legs[0] && r.legs[0].steps) || [];
             estado.mapa.getSource("rota") && estado.mapa.getSource("rota").setData(rota.geometria);
             atualizarResumo(rota, r.distance, r.duration);
-            passoAtual(rota);
+            if (fixa) {
+                // Sem GPS, o horário de chegada não faz sentido: só a distância
+                $("#gpsNavChegada").textContent = `${fmtDist(r.distance)} a pé`;
+                mostrarPassos(rota.passos);
+            } else passoAtual(rota);
             if (forcar) {
                 const coords = r.geometry.coordinates;
                 const lons = coords.map(c => c[0]), lats = coords.map(c => c[1]);
@@ -611,7 +708,8 @@
         } catch (_) {
             if (forcar) {
                 toast("Não foi possível calcular a rota agora.", "erro");
-                atualizarPasso(null, "Rota indisponível", `${fmtDist(falta)} em linha reta`);
+                if (fixa) mostrarPassos([], `Rota indisponível · ${fmtDist(falta)} em linha reta`);
+                else atualizarPasso(null, "Rota indisponível", `${fmtDist(falta)} em linha reta`);
             }
         } finally {
             rota.buscando = false;
@@ -680,7 +778,7 @@
         const p = estado.pontos.find(x => x.codigo === codigo);
         if (!p) return;
         selecionar(p);
-        if (comRota) tracarRota(p);
+        if (comRota) tracarRota(lugarDe(p), null);
     }
 
     window.SIMPA_GPS = { abrir, buscar, focar };

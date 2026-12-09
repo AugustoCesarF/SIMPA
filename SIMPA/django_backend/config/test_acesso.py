@@ -1,9 +1,8 @@
-from unittest import mock
 
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 
 class LoginTests(TestCase):
@@ -19,7 +18,7 @@ class LoginTests(TestCase):
         self.assertContains(r, "Faça login")
         self.assertContains(r, "Lembre-se de mim")
         self.assertContains(r, "Esqueceu a sua senha?")
-        self.assertContains(r, "Google")
+        self.assertNotContains(r, "Google")
 
     def test_entra_com_email_sem_diferenciar_maiusculas(self):
         r = self.client.post("/login/", {"email": "carla@exemplo.com", "senha": "senha-forte-123", "lembrar": "1"})
@@ -72,31 +71,5 @@ class LoginTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("/senha/nova/", mail.outbox[0].body)
 
-    @override_settings(GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="")
-    def test_google_sem_configuracao(self):
-        r = self.client.get("/login/google/", follow=True)
-        self.assertContains(r, "ainda não foi configurado")
-
-    @override_settings(GOOGLE_CLIENT_ID="cliente", GOOGLE_CLIENT_SECRET="segredo")
-    def test_google_entra_com_conta_existente(self):
-        r = self.client.get("/login/google/?next=/%23social")
-        self.assertTrue(r["Location"].startswith("https://accounts.google.com/"))
-        estado = self.client.session["google_oauth"]["estado"]
-        with mock.patch("config.acesso._post_json", return_value={"access_token": "t"}), \
-             mock.patch("config.acesso._get_json", return_value={"email": "carla@exemplo.com", "email_verified": True}):
-            r = self.client.get(f"/login/google/retorno/?state={estado}&code=abc")
-        self.assertEqual(r["Location"], "/#social")
-        self.assertEqual(int(self.client.session["_auth_user_id"]), self.aluna.id)
-
-    @override_settings(GOOGLE_CLIENT_ID="cliente", GOOGLE_CLIENT_SECRET="segredo")
-    def test_google_rejeita_estado_invalido_e_email_desconhecido(self):
-        self.client.get("/login/google/")
-        r = self.client.get("/login/google/retorno/?state=outro&code=abc", follow=True)
-        self.assertContains(r, "Não foi possível entrar com o Google")
-        self.client.get("/login/google/")
-        estado = self.client.session["google_oauth"]["estado"]
-        with mock.patch("config.acesso._post_json", return_value={"access_token": "t"}), \
-             mock.patch("config.acesso._get_json", return_value={"email": "outra@x.com", "email_verified": True}):
-            r = self.client.get(f"/login/google/retorno/?state={estado}&code=abc", follow=True)
-        self.assertContains(r, "Nenhuma conta do SIMPA usa o e-mail outra@x.com")
-        self.assertNotIn("_auth_user_id", self.client.session)
+    def test_sem_login_com_google(self):
+        self.assertEqual(self.client.get("/login/google/").status_code, 404)
