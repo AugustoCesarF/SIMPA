@@ -8,6 +8,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
+from estudantes import sinteticos
 from estudantes.models import Estudante
 from turmas.models import Turma, LocalAula
 from registros.models import RegistroAcademico
@@ -116,7 +117,7 @@ class Command(BaseCommand):
                     codigo=codigo_turma,
                     defaults={
                         "nome": disc_info["nome"],
-                        "curso": "Engenharia de Software / IA",
+                        "curso": "Engenharia de Software, IA e Eng. Civil",
                         "periodo": periodo_str,
                         "professor": docente_nome,
                         "carga_horaria": disc_info["carga_horaria"],
@@ -148,11 +149,18 @@ class Command(BaseCommand):
 
             mapa_alunos = {}
             alunos_count = 0
+            # Alunos sintéticos: nome completo, RA "202…" e um dos três cursos (estudantes/sinteticos.py)
+            numeros = {a["aluno_id"]: sinteticos.numero_da_matricula(a.get("codigo_academico")) for a in alunos_csv}
+            cursos_sorteados = sinteticos.cursos_por_numero(n for n in numeros.values() if n is not None)
 
             for a in alunos_csv:
                 aluno_id = a["aluno_id"]
-                ra = a.get("codigo_academico") or f"RA{aluno_id}"
+                ra = sinteticos.ra(a.get("codigo_academico") or f"RA{aluno_id}")
                 nome = a.get("nome_sintetico") or f"Estudante {aluno_id}"
+                numero_nome = sinteticos.numero_do_nome(nome)
+                if numero_nome is not None:
+                    nome = sinteticos.nome_completo(numero_nome)
+                curso_aluno = cursos_sorteados.get(numeros.get(aluno_id)) or curso_por_aluno.get(aluno_id) or "Engenharia de Software"
                 d_nasc = a.get("data_nascimento") or None
                 cidade_origem = mapa_cidade_aluno.get(aluno_id, "Anápolis")
                 email = f"aluno{aluno_id}@aluno.simpa.edu.br"
@@ -173,13 +181,12 @@ class Command(BaseCommand):
                         "data_nascimento": d_nasc,
                         "email": email,
                         "telefone": f"6299{str(aluno_id).zfill(7)}",
-                        "curso": curso_por_aluno.get(aluno_id) or "Engenharia de Software",
+                        "curso": curso_aluno,
                     },
                 )
-                # Corrige importações antigas que gravaram o curso genérico
-                curso_real = curso_por_aluno.get(aluno_id)
-                if curso_real and estudante_obj.curso != curso_real:
-                    estudante_obj.curso = curso_real
+                # Corrige importações antigas (curso genérico ou anterior à divisão em três cursos)
+                if estudante_obj.curso != curso_aluno:
+                    estudante_obj.curso = curso_aluno
                     estudante_obj.save(update_fields=["curso"])
                 mapa_alunos[aluno_id] = estudante_obj
                 if criado:

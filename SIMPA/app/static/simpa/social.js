@@ -5,6 +5,7 @@
     "use strict";
 
     const U = window.SIMPA_UTIL;
+    const M = window.SIMPA_MOV;
     const CFG = window.SIMPA_SOCIAL_CFG || {};
     if (!U) return;
     const { $, $$, esc, toast, api, csrf, animar, semMovimento, abrirMenu, fecharMenu, abrirModal, fecharModais } = U;
@@ -170,11 +171,11 @@
     // Troca de comunidade: o banner surge com um leve zoom, a identidade desliza e o feed dá um fade
     function animarTroca() {
         const banner = $("#comunidadeBanner");
-        animar(banner, [{ opacity: 0, transform: "scale(1.04)" }, { opacity: 1, transform: "none" }], { duration: 420 });
+        animar(banner, [{ opacity: 0, transform: "scale(1.04)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.lento });
         $$("#comunidadeCartao .comunidade-info, #comunidadeCartao .comunidade-redes").forEach((el, i) =>
-            animar(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: 60 + i * 50 }));
-        animar($("#boasVindas"), [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: 80 });
-        animar($("#canalFeed"), [{ opacity: 0 }, { opacity: 1 }], { duration: 240 });
+            animar(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio, delay: 60 + i * 50 }));
+        animar($("#boasVindas"), [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio, delay: 80 });
+        animar($("#canalFeed"), [{ opacity: 0 }, { opacity: 1 }], { duration: M.DUR.medio });
     }
 
     function selecionar(id) {
@@ -324,11 +325,11 @@
         estado.recemPublicada = null;
         if (nova) {
             // A publicação recém-enviada "sobe" do campo de mensagem e brilha em azul por um instante
-            animar(nova, [{ opacity: 0, transform: "translateY(24px) scale(0.98)" }, { opacity: 1, transform: "none" }], { duration: 420 });
+            animar(nova, [{ opacity: 0, transform: "translateY(24px) scale(0.98)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.lento });
             if (!semMovimento()) { nova.classList.add("recem-publicada"); setTimeout(() => nova.classList.remove("recem-publicada"), 1700); }
-        } else if (!semMovimento()) $$(".postagem", feed).slice(-8).forEach((el, i) => animar(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 240, delay: 25 * i }));
-        $$(".feed-data", feed).forEach(el => animar(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 300 }));
-        $$(".opcao-enquete .barra", feed).forEach(b => animar(b, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 600, delay: 150 }));
+        } else if (!semMovimento()) $$(".postagem", feed).slice(-8).forEach((el, i) => animar(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio, delay: 25 * i }));
+        $$(".feed-data", feed).forEach(el => animar(el, [{ opacity: 0 }, { opacity: 1 }], { duration: M.DUR.medio }));
+        $$(".opcao-enquete .barra", feed).forEach(b => animar(b, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: M.DUR.grafico, delay: 150 }));
         if (estado.destaque) {
             const alvo = $(`[data-postagem="${estado.destaque}"]`, feed);
             if (alvo) alvo.scrollIntoView({ block: "center", behavior: semMovimento() ? "auto" : "smooth" });
@@ -370,7 +371,7 @@
                 };
                 requestAnimationFrame(passo);
             }
-            if (ganhou) animar(b, [{ transform: "scale(1)" }, { transform: "scale(1.02)" }, { transform: "scale(1)" }], { duration: 320 });
+            if (ganhou) animar(b, [{ transform: "scale(1)" }, { transform: "scale(1.02)" }, { transform: "scale(1)" }], { duration: M.DUR.medio });
         });
         const total = $(".enquete-total", card);
         if (total) {
@@ -378,7 +379,7 @@
             if (p.encerra_em) info.push(p.encerrada ? "enquete encerrada" : prazo(p.encerra_em));
             if (p.meu_voto && !p.encerrada) info.push("clique em outra opção para mudar o seu");
             total.textContent = info.join(" · ");
-            animar(total, [{ opacity: 0.3 }, { opacity: 1 }], { duration: 300 });
+            animar(total, [{ opacity: 0.3 }, { opacity: 1 }], { duration: M.DUR.medio });
         }
     }
 
@@ -414,7 +415,7 @@
                 atualizarPostagem(p);
                 const botao = $(`[data-postagem="${id}"] [data-curtir]`);
                 if (r.curti) botao.classList.add("pulsar");
-                animar($("span", botao), [{ opacity: 0, transform: `translateY(${r.curti ? 8 : -8}px)` }, { opacity: 1, transform: "none" }], { duration: 240 });
+                animar($("span", botao), [{ opacity: 0, transform: `translateY(${r.curti ? 8 : -8}px)` }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
             } catch (err) { toast(ehLogin(err) ? MSG_LOGIN : "Não foi possível curtir agora.", "erro"); }
         } else if (votar) {
             const card = votar.closest("[data-postagem]");
@@ -471,7 +472,7 @@
                     await api(`/api/social/postagens/${id}/`, { method: "DELETE", headers: { "X-CSRFToken": csrf() } });
                     toast("Publicação excluída.", "sucesso");
                     const card = $(`[data-postagem="${id}"]`);
-                    const recolher = card && expandir(card, card.offsetHeight, 0, { duration: 260, easing: "ease-in" });
+                    const recolher = card && expandir(card, card.offsetHeight, 0, { duration: M.DUR.medio, easing: M.CURVA.entrada });
                     if (recolher) { card.classList.add("saindo"); recolher.onfinish = () => { card.remove(); carregarPostagens(); }; }
                     else carregarPostagens();
                 });
@@ -519,7 +520,7 @@
         corpo.prepend(form);
         const area = $("textarea", form);
         area.focus(); area.setSelectionRange(area.value.length, area.value.length);
-        animar(form, [{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+        animar(form, [{ opacity: 0 }, { opacity: 1 }], { duration: M.DUR.rapido });
         $("[data-cancelar]", form).addEventListener("click", () => atualizarPostagem(p));
         form.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); atualizarPostagem(p); } });
         form.addEventListener("submit", async e => {
@@ -544,7 +545,7 @@
         const sumir = () => renderizarFeed({ manterRolagem: true });
         if (card && !semMovimento()) {
             card.classList.add("saindo");
-            card.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(16px)" }], { duration: 200, easing: "ease-in" }).onfinish = sumir;
+            card.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(16px)" }], { duration: M.DUR.rapido, easing: M.CURVA.entrada }).onfinish = sumir;
         } else sumir();
         toast("Publicação ocultada. Ela não aparece mais para você nesta comunidade.", "sucesso");
     }
@@ -556,13 +557,13 @@
     function expandir(el, de, para, opcoes = {}) {
         if (semMovimento() || !el.animate) return null;
         return el.animate([{ height: `${de}px`, opacity: de ? 1 : 0, overflow: "hidden" }, { height: `${para}px`, opacity: para ? 1 : 0, overflow: "hidden" }],
-            { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)", ...opcoes });
+            { duration: M.DUR.medio, easing: "cubic-bezier(0.22, 1, 0.36, 1)", ...opcoes });
     }
     async function alternarComentarios(id, botao) {
         const caixa = $(`[data-comentarios="${id}"]`);
         if (!caixa.hidden) {
             botao.setAttribute("aria-expanded", "false");
-            const a = expandir(caixa, caixa.offsetHeight, 0, { duration: 220 });
+            const a = expandir(caixa, caixa.offsetHeight, 0, { duration: M.DUR.medio });
             if (a) a.onfinish = () => { caixa.hidden = true; }; else caixa.hidden = true;
             return;
         }
@@ -574,7 +575,7 @@
             renderizarComentarios(id, await api(`/api/social/postagens/${id}/comentarios/`));
             expandir(caixa, Math.min(inicio, 24), caixa.offsetHeight);
             $$(".comentario-fio", caixa).slice(0, 8).forEach((el, i) =>
-                animar(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: 60 + i * 35 }));
+                animar(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio, delay: 60 + i * 35 }));
         } catch (_) { caixa.innerHTML = `<p class="postar-aviso">Não foi possível carregar os comentários.</p>`; }
     }
     function htmlComentario(c, raiz) {
@@ -626,12 +627,12 @@
             const alturaAntes = caixaComentarios.offsetHeight;
             renderizarComentarios(id, d);
             $$("[data-comentario]", caixaComentarios).filter(el => !antes.has(el.dataset.comentario)).forEach(el => {
-                animar(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 320 });
+                animar(el, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
                 if (!semMovimento()) { el.classList.add("recem-publicada"); setTimeout(() => el.classList.remove("recem-publicada"), 1700); }
             });
-            expandir(caixaComentarios, alturaAntes, caixaComentarios.offsetHeight, { duration: 240 });
+            expandir(caixaComentarios, alturaAntes, caixaComentarios.offsetHeight, { duration: M.DUR.medio });
             const contador = $(`[data-postagem="${id}"] [data-comentar] span`);
-            animar(contador, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 240 });
+            animar(contador, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
             const novo = $(`[data-comentarios="${id}"] input`);
             novo && novo.focus();
         } catch (err) {
@@ -656,7 +657,7 @@
         if (!itens.length || U.semMovimento()) return Promise.resolve();
         const animacoes = itens.map((el, i) => animar(el,
             [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-6px)" }],
-            { duration: 160, delay: Math.min(i, 6) * 15, easing: "ease-in", fill: "forwards" }));
+            { duration: M.DUR.rapido, delay: Math.min(i, 6) * 15, easing: M.CURVA.entrada, fill: "forwards" }));
         return Promise.all(animacoes.map(a => a && a.finished.catch(() => null)));
     }
     function animarEntradaMembros(lista) {
@@ -720,8 +721,10 @@
     }
     const temLink = () => !$("#postarLink").hidden && $("#postarLinkUrl").value.trim();
     function atualizarPublicar() {
-        const pronto = podeParticipar() && Boolean(texto.value.trim() || temLink() || estado.imagem);
-        $("#publicar").hidden = !pronto;
+        // "Publicar" fica sempre visível para quem pode participar; só habilita com conteúdo
+        const pode = podeParticipar();
+        const pronto = pode && Boolean(texto.value.trim() || temLink() || estado.imagem);
+        $("#publicar").hidden = !pode;
         $("#publicar").disabled = !pronto;
         $("#postarAnexos").hidden = $("#postarLink").hidden && $("#postarMidia").hidden;
     }
@@ -747,14 +750,14 @@
         if ($("#postarLink").hidden) {
             $("#postarLink").hidden = false;
             atualizarPublicar();
-            animar($("#postarLink"), [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 160 });
+            animar($("#postarLink"), [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.rapido });
         }
         if (foco) $("#postarLinkUrl").focus();
     }
     function esconderLink() {
         const caixa = $("#postarLink");
         const fim = () => { caixa.hidden = true; $("#postarLinkUrl").value = ""; atualizarPublicar(); };
-        const a = !caixa.hidden && animar(caixa, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(4px)" }], { duration: 140, easing: "ease-in", fill: "forwards" });
+        const a = !caixa.hidden && animar(caixa, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(4px)" }], { duration: M.DUR.micro, easing: M.CURVA.entrada, fill: "forwards" });
         if (a) a.onfinish = () => { a.cancel(); fim(); }; else fim();
     }
 
@@ -770,13 +773,13 @@
         const novo = $("#postarMidia").hidden;
         $("#postarMidia").hidden = false;
         atualizarPublicar();
-        if (novo) animar($("#postarMidia"), [{ opacity: 0, transform: "scale(0.97)" }, { opacity: 1, transform: "none" }], { duration: 180 });
+        if (novo) animar($("#postarMidia"), [{ opacity: 0, transform: "scale(0.97)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.rapido });
         texto.focus();
     }
     function removerImagem() {
         const caixa = $("#postarMidia");
         if (!caixa.hidden && !semMovimento()) {
-            const a = animar(caixa, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.97)" }], { duration: 140, easing: "ease-in", fill: "forwards" });
+            const a = animar(caixa, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.97)" }], { duration: M.DUR.micro, easing: M.CURVA.entrada, fill: "forwards" });
             if (a) { a.onfinish = () => { a.cancel(); limparImagem(); }; estado.imagem = null; atualizarPublicar(); return; }
         }
         limparImagem();
@@ -848,7 +851,7 @@
         if (url) {
             $("#postarLinkUrl").value = url.trim();
             mostrarLink(false);
-            animar($("#postarLink"), [{ background: "rgba(37, 99, 235, 0.2)" }, { background: "transparent" }], { duration: 500 });
+            animar($("#postarLink"), [{ background: "rgba(37, 99, 235, 0.2)" }, { background: "transparent" }], { duration: M.DUR.lento });
             const resto = plano.replace(url, "").trim();
             if (resto && !texto.value.trim()) { texto.value = resto; ajustarAltura(); }
         } else if (plano) {
@@ -908,7 +911,7 @@
             <button class="botao-fechar" type="button" data-remover-resposta aria-label="Remover resposta"><img class="icone" src="${ICONE("fechar")}" alt=""></button></div>`);
         atualizarRespostas();
         const nova = $$(".resposta", caixa).pop();
-        if (animarResposta) animar(nova, [{ opacity: 0, height: "0px", transform: "translateY(-6px)" }, { opacity: 1, height: "38px", transform: "none" }], { duration: 240 });
+        if (animarResposta) animar(nova, [{ opacity: 0, height: "0px", transform: "translateY(-6px)" }, { opacity: 1, height: "38px", transform: "none" }], { duration: M.DUR.medio });
         return $("input", nova);
     }
     function atualizarRespostas() {
@@ -935,7 +938,7 @@
         const linha = b.closest(".resposta");
         linha.classList.add("saindo");
         const fim = () => { linha.remove(); atualizarRespostas(); };
-        const a = animar(linha, [{ opacity: 1, height: "38px", marginBottom: "0px" }, { opacity: 0, height: "0px", marginBottom: "-8px" }], { duration: 200, easing: "ease-in", fill: "forwards" });
+        const a = animar(linha, [{ opacity: 1, height: "38px", marginBottom: "0px" }, { opacity: 0, height: "0px", marginBottom: "-8px" }], { duration: M.DUR.rapido, easing: M.CURVA.entrada, fill: "forwards" });
         if (a) a.onfinish = fim; else fim();
     });
     $("#formEnquete").addEventListener("submit", async e => {
@@ -948,7 +951,7 @@
         if (opcoes.length < 2) {
             $('[data-erro="opcoes"]', f).textContent = "Preencha pelo menos duas respostas.";
             const vazia = $$("#respostasEnquete .resposta:not(.saindo) input").find(i => !i.value.trim());
-            if (vazia) { vazia.focus(); animar(vazia, [{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(0)" }], { duration: 260 }); }
+            if (vazia) { vazia.focus(); animar(vazia, [{ transform: "translateX(0)" }, { transform: "translateX(-6px)" }, { transform: "translateX(6px)" }, { transform: "translateX(0)" }], { duration: M.DUR.medio }); }
             return;
         }
         const botao = $("#publicarEnquete");
@@ -1188,7 +1191,7 @@
             await api(`/api/social/comunidades/${estado.atual}/pedidos/${linha.dataset.pedido}/`, json({ acao }));
             const nome = $(".membro .textos > span", linha).textContent;
             toast(acao === "aceitar" ? `${nome} agora participa da comunidade.` : `Pedido de ${nome} recusado.`, "sucesso");
-            const sair = animar(linha, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(12px)" }], { duration: 200, easing: "ease-in", fill: "forwards" });
+            const sair = animar(linha, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(12px)" }], { duration: M.DUR.rapido, easing: M.CURVA.entrada, fill: "forwards" });
             const recarregar = () => { carregarMembros(); carregarComunidades(true).then(() => { renderizarCartao(); if (naExploracao()) renderizarExplorar(); }); };
             if (sair) sair.onfinish = recarregar; else recarregar();
         } catch (err) {
@@ -1254,7 +1257,7 @@
         if (!cartao) return;
         const antigo = $(".entrar", cartao);
         antigo.outerHTML = botaoEntrada(c);
-        animar($(".entrar", cartao), [{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "none" }], { duration: 220 });
+        animar($(".entrar", cartao), [{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
         $(".papel", cartao).textContent = `${doisDigitos(c.membros)} membro${c.membros === 1 ? "" : "s"}`;
     }
     async function explorar() {

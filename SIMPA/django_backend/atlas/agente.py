@@ -36,10 +36,35 @@ salvo se pedirem detalhes). Use listas curtas quando ajudarem.
 - Use as ferramentas para qualquer dado de aluno, curso ou campus. Nunca invente números, nomes ou locais.
 - Ao falar de risco de evasão, explique os motivos (notas, frequência, reprovações) e sugira ações \
 concretas usando os tipos de intervenção do SIMPA.
-- Para registrar uma intervenção, use propor_intervencao: ela só mostra um cartão; a pessoa confirma.
+- Para registrar uma intervenção na conversa, use propor_intervencao: ela só mostra um cartão; a pessoa confirma.
+- Para mostrar um gráfico (distribuição, média × frequência, proporção por risco ou por curso, comparação \
+entre cursos), use gerar_grafico: ele aparece como cartão. Comente o que o gráfico mostra, sem repetir todos os números.
+- Você não mexe nas telas do SIMPA. Se pedirem para abrir uma tela, filtrar ou mover alunos entre os quadros, \
+explique em uma frase onde a pessoa faz isso no painel.
 - Para locais do campus, use localizar_no_campus; o mapa aparece como cartão — não repita coordenadas.
 - Trate dados de alunos com discrição: nada de e-mails ou dados pessoais além do necessário.
 {restricao}"""
+
+# Modelos locais (Ollama) são pequenos e têm janela de contexto curta: instruções enxutas, com
+# exemplos diretos de qual ferramenta usar.
+INSTRUCOES_LOCAL = """Você é o Atlas, assistente do SIMPA (acompanha alunos e o risco de evasão). \
+Hoje é {hoje}. Você fala com {pessoa}.
+
+Regras:
+1. Responda em português do Brasil, de forma curta e direta.
+2. Para qualquer dado de aluno, curso ou campus, use uma ferramenta. Nunca invente nomes ou números.
+3. Se já houver um resultado de ferramenta na conversa, responda com base nele.
+4. Você não mexe nas telas do SIMPA; se pedirem, diga onde a pessoa faz isso no painel.
+
+Qual ferramenta usar:
+- "Como está o aluno X?" → analisar_aluno
+- "Quais alunos estão críticos?" → listar_alunos
+- "Indicadores do curso X" → indicadores_curso
+- "Mostre um gráfico, distribuição ou proporção" / "compare os cursos" → gerar_grafico
+- "Onde fica a biblioteca?" → localizar_no_campus
+- "Registre uma tutoria para X" / "Sugira uma intervenção para X" → propor_intervencao
+{restricao}"""
+HISTORICO_LOCAL = 6  # menos histórico para caber na janela de contexto do modelo local
 
 RESTRICAO_SEM_ALUNOS = (
     "- Esta pessoa não faz parte da equipe pedagógica: você só pode ajudar com o campus e dúvidas gerais. "
@@ -47,8 +72,13 @@ RESTRICAO_SEM_ALUNOS = (
 )
 
 
+def local():
+    """Modelo rodando num servidor próprio (Ollama etc.) em vez da OpenAI."""
+    return bool(getattr(settings, "OPENAI_BASE_URL", ""))
+
+
 def modo():
-    return "openai" if settings.OPENAI_API_KEY else "simples"
+    return "openai" if settings.OPENAI_API_KEY or local() else "simples"
 
 
 # ---------------------------------------------------------------------------
@@ -60,13 +90,16 @@ TITULOS = {
     "indicadores_curso": "Indicadores do curso",
     "listar_alunos": "Alunos em risco",
     "localizar_no_campus": "Rota no campus",
+    "gerar_grafico": "Gráfico do curso",
 }
+NOMES_GRAFICO = {"distribuicao": "distribuição", "proporcao": "proporção", "histograma": "histograma",
+                 "correlacao": "correlação", "dispersao": "dispersão", "compar": "comparação"}
 
 
 def titulo_para(texto, ferramentas_usadas):
-    grafico = re.search(r"\b(distribuicao|proporcao|histograma|correlacao)\b", F.normalizar(texto))
+    grafico = re.search(r"\b(distribuicao|proporcao|histograma|correlacao|dispersao|compar)", F.normalizar(texto))
     if grafico:
-        return f"Gráfico de {grafico.group(1).replace('distribuicao', 'distribuição').replace('proporcao', 'proporção').replace('correlacao', 'correlação')}"
+        return f"Gráfico de {NOMES_GRAFICO[grafico.group(1)]}"
     for f in ferramentas_usadas:
         if f["nome"] in TITULOS:
             return TITULOS[f["nome"]]
@@ -182,6 +215,35 @@ def _texto_grafico(r, texto):
     return ("\n" + "\n".join(linhas)) if linhas else ""
 
 
+def _metrica_citada(t):
+    """A primeira métrica citada na frase ("distribuição de nota ... risco" é de nota)."""
+    achadas = [(m.start(), chave) for padrao, chave in ((r"\b(nota|notas|media|medias)\b", "media"),
+               (r"\bfrequencia", "frequencia"), (r"\brisco", "risco")) for m in re.finditer(padrao, t)]
+    return min(achadas)[1] if achadas else "media"
+
+
+def _grafico_pedido(texto):
+    """Qual gráfico a frase pede (modo simples), ou ``None``."""
+    t = F.normalizar(texto)
+    if re.search(r"\b(dispersao|correlacao)", t):
+        return {"tipo": "dispersao"}
+    if re.search(r"\bproporcao", t):
+        return {"tipo": "proporcao", "agrupar": "curso" if re.search(r"\bpor curso", t) else "status"}
+    if re.search(r"\bcompar", t):
+        return {"tipo": "comparacao", "metrica": _metrica_citada(t)}
+    if re.search(r"\b(distribuicao|histograma|grafico)", t):
+        return {"tipo": "distribuicao", "metrica": _metrica_citada(t)}
+    return None
+
+
+def _texto_comparacao(r):
+    linhas = ["", "**Comparação entre cursos**"]
+    for c in r["resumo"]:
+        linhas.append(f"- {c['curso']}: média {_fmt(c['media'])}, frequência {_fmt(c['frequencia'], 1, '%')}, "
+                      f"risco médio {_fmt(c['risco'], 0, '%')}, {c['criticos']} crítico(s)")
+    return "\n" + "\n".join(linhas)
+
+
 def _texto_lista(r):
     if not r["alunos"]:
         return "Nenhum aluno corresponde a esse filtro."
@@ -236,7 +298,7 @@ def _decidir(ctx, texto):
         citados = F.alunos_citados(ctx.alunos, texto)
         if citados:
             return "analisar_aluno", {"aluno": citados[0]["nome"]}
-        if re.search(r"\b(indicador|curso|turma|desempenho geral|media geral|dashboard|distribuicao|proporcao|histograma|correlacao|grafico)", t):
+        if re.search(r"\b(indicador|curso|turma|desempenho geral|media geral|dashboard|distribuicao|proporcao|histograma|correlacao|dispersao|compar|grafico)", t):
             curso = F.encontrar_curso(ctx.alunos, texto)
             return "indicadores_curso", {"curso": curso or ""}
         if re.search(r"\b(risco|critic|evas|atencao|quais alunos|lista)", t):
@@ -263,7 +325,7 @@ def _em_trechos(texto):
 
 def responder_simples(ctx, texto, aviso=True):
     decisao = _decidir(ctx, texto)
-    resposta, anexo = None, None
+    resposta, anexos = None, []
     if decisao is None:
         resposta = AJUDA_EQUIPE if ctx.pode_ver_alunos else AJUDA_ALUNO
     elif decisao[0] == "pedir_nome":
@@ -275,6 +337,7 @@ def responder_simples(ctx, texto, aviso=True):
         yield "status", F.DEFINICOES[nome]["status"]
         resultado, anexo = F.executar(ctx, nome, argumentos)
         yield "ferramenta", {"nome": nome, "argumentos": argumentos, "ok": "erro" not in resultado}
+        anexos.append(anexo)
         if "erro" in resultado:
             resposta = resultado["erro"]
         else:
@@ -284,10 +347,20 @@ def responder_simples(ctx, texto, aviso=True):
                 "listar_alunos": _texto_lista,
                 "localizar_no_campus": _texto_local,
             }[nome](resultado)
+            pedido = _grafico_pedido(texto)
             if nome == "indicadores_curso" and resultado.get("encontrado"):
                 resposta += _texto_grafico(resultado, texto)
-        if anexo:
-            yield "anexo", anexo
+                if pedido:  # o gráfico pedido aparece como cartão
+                    args = {"curso": argumentos.get("curso", ""), "metrica": "media", "agrupar": "status", **pedido}
+                    yield "status", F.DEFINICOES["gerar_grafico"]["status"]
+                    grafico, anexo_grafico = F.executar(ctx, "gerar_grafico", args)
+                    yield "ferramenta", {"nome": "gerar_grafico", "argumentos": args, "ok": "erro" not in grafico}
+                    anexos.insert(0, anexo_grafico)
+                    if pedido["tipo"] == "comparacao" and grafico.get("encontrado"):
+                        resposta += _texto_comparacao(grafico)
+        for anexo in anexos:
+            if anexo:
+                yield "anexo", anexo
     if aviso and ctx.user.is_staff:
         resposta += AVISO_SIMPLES
     for trecho in _em_trechos(resposta):
@@ -305,6 +378,11 @@ class ErroOpenAI(Exception):
 def cliente_openai():
     from openai import OpenAI
 
+    if local():
+        # O Ollama ignora a chave, mas o SDK exige uma. Modelos locais são mais lentos (e o
+        # primeiro pedido ainda carrega o modelo na memória), por isso o prazo maior.
+        return OpenAI(api_key=settings.OPENAI_API_KEY or "ollama", base_url=settings.OPENAI_BASE_URL,
+                      timeout=300, max_retries=0)
     return OpenAI(api_key=settings.OPENAI_API_KEY, timeout=60, max_retries=1)
 
 
@@ -329,11 +407,31 @@ def detalhe_erro(erro):
 
 
 def _mensagem_erro(erro):
+    texto = _mensagem_erro_base(erro)
+    if local():  # com Ollama/servidor próprio, o erro não é da OpenAI
+        texto = texto.replace("A OpenAI", f"O servidor local (`{settings.OPENAI_MODEL}`)").replace("a OpenAI", "o servidor local")
+    return texto
+
+
+def _mensagem_erro_base(erro):
     try:
         import openai
     except ImportError:  # pragma: no cover
         return "O pacote `openai` não está instalado (`pip install -r requirements.txt`)."
     status, codigo, _ = detalhe_erro(erro)
+    if local():
+        endereco = settings.OPENAI_BASE_URL
+        if isinstance(erro, (openai.APIConnectionError, openai.APITimeoutError)):
+            if isinstance(erro, openai.APITimeoutError):
+                return f"O modelo local demorou demais para responder ({endereco})."
+            return (f"Não foi possível falar com o servidor local em {endereco}. "
+                    "Confira se o Ollama está aberto (ícone na bandeja do Windows).")
+        if isinstance(erro, openai.BadRequestError) and "think" in str(erro).lower():
+            return (f"O modelo `{settings.OPENAI_MODEL}` não tem etapas de raciocínio. "
+                    "Use `ATLAS_RACIOCINIO=0` no `.env` ou um modelo com raciocínio (ex.: qwen3).")
+        if isinstance(erro, openai.NotFoundError):
+            return (f"O modelo `{settings.OPENAI_MODEL}` não está no servidor local. "
+                    f"Baixe com `ollama pull {settings.OPENAI_MODEL}` ou ajuste `OPENAI_MODEL` no `.env`.")
     if isinstance(erro, openai.AuthenticationError):
         return (f"A OpenAI recusou a chave {chave_mascarada()} ({codigo or 'erro 401'}). Confira `OPENAI_API_KEY` "
                 "no `.env`, reinicie o servidor e rode `python manage.py atlas_verificar`.")
@@ -347,57 +445,264 @@ def _mensagem_erro(erro):
     if isinstance(erro, openai.NotFoundError):
         return f"O modelo `{settings.OPENAI_MODEL}` não está disponível para esta chave. Ajuste `OPENAI_MODEL` no `.env`."
     if isinstance(erro, openai.BadRequestError):
-        return f"A OpenAI recusou o pedido ({codigo or 'erro 400'})."
+        # A explicação do servidor diz o que foi recusado (o código sozinho não diz)
+        explicacao = re.sub(r"(sk-[A-Za-z0-9_\-]{4})[A-Za-z0-9_\-]+", r"\1…", detalhe_erro(erro)[2]).strip()[:200]
+        return f"A OpenAI recusou o pedido ({codigo or 'erro 400'}{f': {explicacao}' if explicacao else ''})."
     if isinstance(erro, (openai.APIConnectionError, openai.APITimeoutError)):
         return "Não foi possível falar com a OpenAI (conexão)."
-    return f"A OpenAI não conseguiu responder agora{f' (erro {status})' if status else ''}."
+    if status:
+        return f"A OpenAI não conseguiu responder agora (erro {status})."
+    # Sem código HTTP: falha local (SDK, rede, resposta inesperada). Mostra o tipo e o motivo,
+    # com qualquer chave mascarada, para dar para diagnosticar.
+    motivo = re.sub(r"(sk-[A-Za-z0-9_\-]{4})[A-Za-z0-9_\-]+", r"\1…", str(erro) or "")[:180]
+    return f"A OpenAI não conseguiu responder agora ({type(erro).__name__}{f': {motivo}' if motivo else ''})."
+
+
+def opcoes_do_pedido():
+    """Campos extras do pedido: raciocínio visível e o que cada servidor aceita."""
+    extras = {} if local() else {"parallel_tool_calls": False}  # o Ollama não documenta este campo
+    if getattr(settings, "ATLAS_RACIOCINIO", False):
+        if local():
+            extras["extra_body"] = {"think": True}  # extensão do Ollama para modelos com raciocínio
+        else:
+            extras["reasoning"] = {"summary": "auto"}  # a OpenAI só mostra o resumo do raciocínio
+    return extras
+
+
+EVENTOS_RACIOCINIO = ("response.reasoning_summary_text.delta", "response.reasoning_text.delta")
+
+
+class ResumoDoRaciocinio:
+    """
+    Transforma o raciocínio do modelo (que não é mostrado) numa frase curta sobre o que ele está
+    fazendo agora, como "Analisando notas e frequência". Usa o título da etapa quando o modelo dá
+    um em português (resumos da OpenAI vêm como **Título**) e, senão, palavras-chave do trecho mais
+    recente (em português ou inglês, já que modelos locais costumam pensar em inglês).
+    """
+
+    TEMAS = [
+        (r"interven|tutori|monitori|mentori|reforco|intervention|tutoring", "Pensando na melhor intervenção"),
+        (r"grafic|distribui|proporc|histogram|dispers|chart|plot|graph", "Preparando o gráfico"),
+        (r"campus|bloco|biblioteca|predio|rota|\broute|\bmap\b|library|building", "Procurando o local no campus"),
+        (r"frequenc|nota|media|attendance|grade|average|score", "Analisando notas e frequência"),
+        (r"risco|evas|critic|risk|dropout", "Avaliando o risco de evasão"),
+        (r"curso|turma|course|class", "Olhando os dados do curso"),
+        (r"aluno|estudante|student", "Analisando os dados do aluno"),
+        (r"respost|resum|answer|respond|reply|summar|final", "Organizando a resposta"),
+    ]
+    # Acento ou palavra que não existe em inglês ("a", "e", "o" sozinhos não servem: "a" é inglês)
+    PORTUGUES = re.compile(r"[ãõçáéíóúâêô]|\b(os|as|do|da|dos|das|de|para|com|no|na|um|uma|ao|pelo|pela)\b|\w+(ando|endo|indo)\b", re.I)
+    INTERVALO = 1.2  # segundos mínimos entre duas frases, para a linha não piscar
+
+    def __init__(self, relogio=time.monotonic):
+        self.texto, self.atual, self.quando, self.relogio = "", None, None, relogio
+
+    def alimentar(self, trecho):
+        """Recebe mais raciocínio; devolve a nova frase de status ou ``None`` se nada mudou."""
+        self.texto += trecho or ""
+        titulos = re.findall(r"\*\*([^*\n]{3,60})\*\*", self.texto)
+        frase = None
+        if titulos and self.PORTUGUES.search(titulos[-1]):
+            frase = titulos[-1].strip().rstrip(".:")
+        else:
+            recente = F.normalizar(self.texto[-400:])
+            frase = next((rotulo for padrao, rotulo in self.TEMAS if re.search(padrao, recente)), None)
+        frase = frase or "Entendendo o pedido"
+        agora = self.relogio()
+        if frase == self.atual or (self.quando is not None and agora - self.quando < self.INTERVALO):
+            return None
+        self.atual, self.quando = frase, agora
+        return frase
+
+
+def contexto_ollama():
+    """Janela de contexto de cada modelo carregado no Ollama (``{nome: tokens}``), ou ``{}``."""
+    import urllib.request
+
+    base = re.sub(r"/v1/?$", "", settings.OPENAI_BASE_URL.rstrip("/"))
+    try:
+        with urllib.request.urlopen(f"{base}/api/ps", timeout=3) as r:
+            dados = json.loads(r.read().decode() or "{}")
+    except Exception:  # noqa: BLE001 — servidor sem /api/ps (não é Ollama) ou fora do ar
+        return {}
+    return {m.get("name") or m.get("model"): m.get("context_length") for m in dados.get("models", [])
+            if m.get("context_length")}
+
+
+CONTEXTO_RECOMENDADO = 16384
+_contexto_conferido = False
+
+
+def _avisar_contexto_pequeno():
+    """Uma vez por processo: avisa no terminal se a janela do modelo local for pequena demais."""
+    global _contexto_conferido
+    if _contexto_conferido:
+        return
+    janela = contexto_ollama().get(settings.OPENAI_MODEL)
+    if not janela:
+        return  # o modelo ainda não foi carregado (o Ollama só informa os carregados): confere no próximo pedido
+    _contexto_conferido = True
+    if janela < CONTEXTO_RECOMENDADO:
+        logger.warning("Atlas: o Ollama está usando %s tokens de contexto para %s. Com isso o começo da conversa "
+                       "(as instruções) é cortado. Aumente para %s ou mais (Settings → Context length no app do "
+                       "Ollama, ou OLLAMA_CONTEXT_LENGTH).", janela, settings.OPENAI_MODEL, CONTEXTO_RECOMENDADO)
+
+
+class _Repetir(Exception):
+    """O servidor interrompeu a resposta antes de qualquer texto: vale tentar a rodada de novo."""
+
+
+def _detalhe_da_falha(evento):
+    """Motivo de um evento "error"/"response.failed" (fica em lugares diferentes conforme o servidor)."""
+    candidatos = [getattr(evento, "message", None), getattr(getattr(evento, "error", None), "message", None)]
+    resposta = getattr(evento, "response", None)
+    erro = getattr(resposta, "error", None) if resposta is not None else None
+    if isinstance(erro, dict):
+        candidatos.append(erro.get("message"))
+    elif erro is not None:
+        candidatos.append(getattr(erro, "message", None))
+    return next((str(c) for c in candidatos if c), "")[:200]
+
+
+def _mensagem_falha(detalhe):
+    quem = f"O servidor local (`{settings.OPENAI_MODEL}`)" if local() else "A OpenAI"
+    texto = f"{quem} interrompeu a resposta{f': {detalhe}' if detalhe else ' sem dizer o motivo'}."
+    if local():
+        texto += (" Atualize o Ollama (`ollama --version`; o Gemma 4 só chama ferramentas direito a partir da versão "
+                  "0.20.2) ou teste outro modelo, como o `qwen3:8b`.")
+    return texto
 
 
 def _item_para_entrada(item):
-    if hasattr(item, "model_dump"):
-        return item.model_dump(exclude_none=True)
-    return dict(item)
+    """Item da resposta anterior que volta no pedido seguinte (depois de usar uma ferramenta)."""
+    dados = item.model_dump(exclude_none=True) if hasattr(item, "model_dump") else dict(item)
+    if not local():
+        return dados
+    # Servidor local (Ollama): só o essencial, no formato mais simples. Blocos de raciocínio,
+    # ids, "status" e conteúdo "output_text" vindos do modelo fazem alguns servidores recusarem o pedido.
+    tipo = dados.get("type")
+    if tipo == "function_call":
+        return {"type": "function_call", "call_id": dados.get("call_id") or dados.get("id"),
+                "name": dados.get("name"), "arguments": dados.get("arguments") or "{}"}
+    if tipo == "message":
+        texto = "".join(c.get("text", "") for c in dados.get("content") or [] if isinstance(c, dict))
+        return {"role": "assistant", "content": texto} if texto else None
+    return None
 
 
-def responder_openai(ctx, historico, texto, cliente=None):
+def previas(ctx, texto):
+    """
+    Ferramentas a rodar antes de chamar um modelo local, quando o pedido é claro o bastante para
+    as regras do modo simples (ex.: "Como está o aluno X?", "Onde fica a biblioteca?").
+    O resultado entra na conversa como se o modelo tivesse chamado a ferramenta; ele só escreve
+    a resposta. Assim os comandos funcionam mesmo quando o modelo pequeno não acerta a ferramenta.
+    """
+    decisao = _decidir(ctx, texto)
+    if not decisao or decisao[0] in ("pedir_nome", "restrito"):
+        return []
+    nome, argumentos = decisao
+    # "aluno X" sem o nome aparecer de fato na lista é palpite: deixa o modelo decidir
+    if nome == "analisar_aluno" and not F.alunos_citados(ctx.alunos, texto):
+        return []
+    lista = [(nome, argumentos)]
+    pedido = _grafico_pedido(texto)
+    if nome == "indicadores_curso" and pedido:
+        lista.append(("gerar_grafico", {"curso": argumentos.get("curso", ""), "metrica": "media", "agrupar": "status", **pedido}))
+    return lista
+
+
+def responder_openai(ctx, historico, texto, cliente=None, ja_executar=()):
     from django.utils import timezone
 
     cliente = cliente or cliente_openai()
     nome = ctx.user.get_full_name() or ctx.user.get_username()
-    instrucoes = INSTRUCOES.format(
+    instrucoes = (INSTRUCOES_LOCAL if local() else INSTRUCOES).format(
         hoje=timezone.localdate().strftime("%d/%m/%Y"),
         pessoa=f"{nome} ({'equipe pedagógica' if ctx.user.is_staff else 'aluno(a)'})",
         restricao="" if ctx.pode_ver_alunos else RESTRICAO_SEM_ALUNOS,
     )
+    limite = HISTORICO_LOCAL if local() else HISTORICO_MAX
     entrada = [
         {"role": "user" if m["papel"] == "usuario" else "assistant", "content": m["texto"]}
-        for m in historico[-HISTORICO_MAX:] if m["texto"]
+        for m in historico[-limite:] if m["texto"]
     ]
     entrada.append({"role": "user", "content": texto})
     ferramentas = F.ferramentas_openai(ctx)
 
-    for _ in range(MAX_RODADAS):
+    # Ferramentas já decididas pelas regras (modelos locais): roda e entrega o resultado ao modelo
+    for n, (nome_f, argumentos) in enumerate(ja_executar):
+        yield "status", F.DEFINICOES[nome_f]["status"]
+        resultado, anexo = F.executar(ctx, nome_f, argumentos)
+        yield "ferramenta", {"nome": nome_f, "argumentos": argumentos, "ok": "erro" not in resultado, "previa": True}
+        if anexo:
+            yield "anexo", anexo
+        entrada += [
+            {"type": "function_call", "call_id": f"previa_{n}", "name": nome_f,
+             "arguments": json.dumps(argumentos, ensure_ascii=False)},
+            {"type": "function_call_output", "call_id": f"previa_{n}",
+             "output": json.dumps(resultado, ensure_ascii=False, default=str)},
+        ]
+
+    fonte_raciocinio, houve_raciocinio, separar_raciocinio, sem_raciocinio = None, False, False, False
+    rodadas, repetiu = 0, False
+    while rodadas < MAX_RODADAS:
+        rodadas += 1
+        separar_raciocinio = houve_raciocinio  # o raciocínio de cada rodada vira um parágrafo novo
+        texto_na_rodada = False
         try:
-            stream = cliente.responses.create(
-                model=settings.OPENAI_MODEL,
-                instructions=instrucoes,
-                input=entrada,
-                tools=ferramentas,
-                parallel_tool_calls=False,
-                stream=True,
-            )
+            extras = opcoes_do_pedido()
+            if sem_raciocinio:
+                extras.pop("extra_body", None), extras.pop("reasoning", None)
+            pedido = dict(model=settings.OPENAI_MODEL, instructions=instrucoes, input=entrada, tools=ferramentas, stream=True)
+            try:
+                stream = cliente.responses.create(**pedido, **extras)
+            except Exception as erro:  # noqa: BLE001
+                # Modelo sem raciocínio recusa a opção: responde sem ela em vez de falhar
+                pediu = "extra_body" in extras or "reasoning" in extras
+                if not (pediu and detalhe_erro(erro)[0] == 400 and re.search(r"think|reason", str(erro), re.I)):
+                    raise
+                logger.info("Atlas: %s não aceita raciocínio; seguindo sem ele", settings.OPENAI_MODEL)
+                sem_raciocinio = True
+                extras.pop("extra_body", None), extras.pop("reasoning", None)
+                stream = cliente.responses.create(**pedido, **extras)
             saida = None
-            for evento in stream:
-                tipo = getattr(evento, "type", "")
-                if tipo == "response.output_text.delta":
-                    yield "texto", evento.delta
-                elif tipo == "response.output_item.added" and getattr(evento.item, "type", "") == "function_call":
-                    definicao = F.DEFINICOES.get(evento.item.name)
-                    yield "status", definicao["status"] if definicao else "Consultando o SIMPA"
-                elif tipo == "response.completed":
-                    saida = list(evento.response.output)
-                elif tipo in ("error", "response.failed"):
-                    raise ErroOpenAI(getattr(evento, "message", "") or "falha na resposta")
+            try:
+                for evento in stream:
+                    tipo = getattr(evento, "type", "")
+                    if tipo in EVENTOS_RACIOCINIO:
+                        # Alguns servidores mandam o raciocínio e o resumo: fica só o primeiro tipo que chegar
+                        fonte_raciocinio = fonte_raciocinio or tipo
+                        if tipo == fonte_raciocinio and evento.delta:
+                            if separar_raciocinio:
+                                yield "raciocinio", "\n\n"
+                                separar_raciocinio = False
+                            yield "raciocinio", evento.delta
+                            houve_raciocinio = True
+                    elif tipo == "response.reasoning_summary_part.added" and houve_raciocinio:
+                        separar_raciocinio = True  # nova etapa do resumo
+                    elif tipo == "response.output_text.delta":
+                        texto_na_rodada = True
+                        yield "texto", evento.delta
+                    elif tipo == "response.output_item.added" and getattr(evento.item, "type", "") == "function_call":
+                        definicao = F.DEFINICOES.get(evento.item.name)
+                        yield "status", definicao["status"] if definicao else "Consultando o SIMPA"
+                    elif tipo == "response.completed":
+                        saida = list(evento.response.output)
+                    elif tipo in ("error", "response.failed"):
+                        detalhe = _detalhe_da_falha(evento)
+                        logger.warning("Atlas: o modelo interrompeu a resposta (%s): %s", tipo, detalhe)
+                        if not texto_na_rodada and not repetiu:
+                            raise _Repetir()  # falhas assim costumam ser pontuais (ex.: chamada de ferramenta malformada)
+                        raise ErroOpenAI(_mensagem_falha(detalhe))
+            finally:
+                # Resposta interrompida (Parar ou aba fechada): fecha a conexão para o modelo parar de gerar
+                fechar = getattr(stream, "close", None)
+                if callable(fechar):
+                    fechar()
+        except _Repetir:
+            repetiu = True
+            rodadas -= 1
+            continue
         except ErroOpenAI:
             raise
         except Exception as erro:  # erros do SDK (rede, chave, limite)
@@ -408,7 +713,7 @@ def responder_openai(ctx, historico, texto, cliente=None):
         chamadas = [i for i in (saida or []) if getattr(i, "type", "") == "function_call"]
         if not chamadas:
             return
-        entrada += [_item_para_entrada(i) for i in saida]
+        entrada += [d for d in (_item_para_entrada(i) for i in saida) if d]
         for chamada in chamadas:
             try:
                 argumentos = json.loads(chamada.arguments or "{}")
@@ -434,10 +739,18 @@ def responder(ctx, historico, texto, cliente=None):
         return
     produziu_texto = False
     try:
-        for evento in responder_openai(ctx, historico, texto, cliente):
+        ja_executar = previas(ctx, texto) if local() else ()
+        if local():
+            _avisar_contexto_pequeno()
+        for evento in responder_openai(ctx, historico, texto, cliente, ja_executar):
             if evento[0] == "texto":
                 produziu_texto = True
             yield evento
+        if ja_executar and not produziu_texto:
+            # Modelo pequeno às vezes não escreve nada depois do resultado: usa o texto do modo simples
+            for evento in responder_simples(ctx, texto, aviso=False):
+                if evento[0] == "texto":
+                    yield evento
         yield "motor", settings.OPENAI_MODEL
     except ErroOpenAI as erro:
         if produziu_texto:

@@ -176,10 +176,6 @@ MAPBOX_GL_VERSAO = "3.36.0"
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/login/"
-# Entrar com Google (opcional): crie um "ID do cliente OAuth" (aplicativo da Web) no Google Cloud
-# com o URI de redirecionamento <endereço do site>/login/google/retorno/
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
 # E-mail da recuperação de senha. Sem servidor configurado, o e-mail aparece no terminal do runserver.
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
@@ -195,6 +191,11 @@ DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "SIMPA <nao-responda@simpa.
 # (aspas e espaços copiados junto com a chave são ignorados)
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip().strip("\"'").strip()
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-6-luna")
+# Servidor compatível com a API da OpenAI rodando no computador (ex.: Ollama em
+# http://localhost:11434/v1). Com ele, OPENAI_API_KEY pode ficar vazia.
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "").strip().strip("\"'").strip()
+# Mostra as etapas de raciocínio do modelo no Atlas (0 desliga; útil para modelos sem raciocínio)
+ATLAS_RACIOCINIO = os.getenv("ATLAS_RACIOCINIO", "1").strip().lower() not in ("0", "false", "nao", "não", "")
 # Perguntas por pessoa por dia (0 = sem limite)
 ATLAS_LIMITE_DIARIO = int(os.getenv("ATLAS_LIMITE_DIARIO", "50") or 0)
 

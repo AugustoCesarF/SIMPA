@@ -36,71 +36,10 @@
     }
 
     // ------------------------------------------------------------------
-    // Movimento: curvas e durações únicas para todo o painel. Quem pede
-    // "reduzir movimento" no sistema operacional vê tudo sem animação.
+    // Movimento: tudo vem de movimento.js (mesmas durações e curvas em todos os módulos).
     // ------------------------------------------------------------------
-    const MOV = {
-        saida: "cubic-bezier(0.22, 1, 0.36, 1)",   // desacelera ao chegar
-        entrada: "cubic-bezier(0.4, 0, 1, 1)",     // acelera ao sair
-        rapido: 140, medio: 220, grafico: 750,
-    };
-    const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const semMovimento = () => movimentoReduzido.matches;
-    function animar(alvo, quadros, opcoes = {}) {
-        if (!alvo || semMovimento() || !alvo.animate) return null;
-        return alvo.animate(quadros, { duration: MOV.medio, easing: MOV.saida, fill: "backwards", ...opcoes });
-    }
-    // Animação em cadeia (a mesma da lista de membros): cada item sobe e aparece um pouco depois do anterior.
-    // Com "assinatura", só anima quando o conteúdo da lista muda (não a cada redesenho).
-    function cascata(itens, { y = 10, passo = 40, max = 14, duracao = 340, atraso = 0, recipiente = null, assinatura = null } = {}) {
-        if (recipiente && assinatura !== null) {
-            if (recipiente.dataset.cascata === assinatura) return;
-            recipiente.dataset.cascata = assinatura;
-        }
-        if (semMovimento()) return;
-        [...itens].forEach((el, i) => animar(el, [{ opacity: 0, transform: `translateY(${y}px)` }, { opacity: 1, transform: "none" }],
-            { duration: duracao, delay: atraso + Math.min(i, max) * passo }));
-    }
-    // Listas que são redesenhadas com frequência (ex.: item ativo mudou): a cadeia roda na primeira vez
-    // e, depois, só nos itens novos. "chave" diz qual atributo identifica cada item.
-    const vistosPorLista = new WeakMap();
-    function cascataNovos(recipiente, chave, opcoes = {}) {
-        const itens = [...recipiente.children].filter(el => el.dataset && el.dataset[chave] !== undefined);
-        const vistos = vistosPorLista.get(recipiente);
-        const novos = vistos ? itens.filter(el => !vistos.has(el.dataset[chave])) : itens;
-        vistosPorLista.set(recipiente, new Set(itens.map(el => el.dataset[chave])));
-        cascata(novos, opcoes);
-    }
-    const suavizar = t => 1 - Math.pow(1 - t, 3);
-    // Interpola um valor de 0 a 1 quadro a quadro (usado na rosca e nos números)
-    function interpolar(duracao, aCadaQuadro, atraso = 0) {
-        if (semMovimento()) { aCadaQuadro(1); return () => {}; }
-        let inicio = null, id = 0, ativo = true;
-        const passo = agora => {
-            if (!ativo) return;
-            if (inicio === null) inicio = agora + atraso;
-            const t = Math.min(1, Math.max(0, (agora - inicio) / duracao));
-            aCadaQuadro(suavizar(t));
-            if (t < 1) id = requestAnimationFrame(passo);
-        };
-        aCadaQuadro(0);
-        id = requestAnimationFrame(passo);
-        return () => { ativo = false; cancelAnimationFrame(id); aCadaQuadro(1); };
-    }
-    // Mostra/oculta com transição, respeitando o atributo hidden
-    function mostrar(no, quadros) {
-        no._saida && no._saida.cancel();
-        no._saida = null;
-        no.hidden = false;
-        animar(no, quadros, { duration: MOV.medio });
-    }
-    function ocultar(no, quadros, depois) {
-        if (no.hidden) { depois && depois(); return; }
-        const anim = animar(no, quadros, { duration: MOV.rapido, easing: MOV.entrada, fill: "forwards" });
-        if (!anim) { no.hidden = true; depois && depois(); return; }
-        no._saida = anim;
-        anim.onfinish = () => { if (no._saida === anim) { no.hidden = true; anim.cancel(); no._saida = null; } depois && depois(); };
-    }
+    const M = window.SIMPA_MOV;
+    const { animar, cascata, cascataNovos, interpolar, mostrar, ocultar, semMovimento } = M;
     const QUADROS_MENU = [{ opacity: 0, transform: "translateY(-6px) scale(0.98)" }, { opacity: 1, transform: "none" }];
     const QUADROS_MENU_SAIDA = [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-4px) scale(0.98)" }];
 
@@ -122,13 +61,13 @@
             <button class="botao-fechar" type="button" aria-label="Fechar mensagem"><img class="icone" src="${ICONES_TOAST}fechar.svg" alt=""></button>`;
         $(".toast-texto", t).textContent = msg;
         $("#toasts").appendChild(t);
-        animar(t, [{ opacity: 0, transform: "translateY(12px) scale(0.98)" }, { opacity: 1, transform: "none" }], { duration: 260 });
+        animar(t, [{ opacity: 0, transform: "translateY(12px) scale(0.98)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
         let restante = tipo === "erro" ? 6000 : 4000, inicio = Date.now(), timer = null;
         const fechar = () => {
             clearTimeout(timer);
             if (t._fechando) return;
             t._fechando = true;
-            const saida = animar(t, [{ opacity: 1 }, { opacity: 0, transform: "translateX(16px)" }], { duration: 200, easing: MOV.entrada, fill: "forwards" });
+            const saida = animar(t, [{ opacity: 1 }, { opacity: 0, transform: "translateX(16px)" }], { duration: M.DUR.rapido, easing: M.CURVA.entrada, fill: "forwards" });
             saida ? (saida.onfinish = () => t.remove()) : t.remove();
         };
         const agendar = () => { inicio = Date.now(); timer = setTimeout(fechar, restante); };
@@ -263,7 +202,7 @@
         $("#app").classList.toggle("modulo-atlas", modulo === "atlas");
         $$("[data-secao-conteudo]").forEach(s => {
             const visivel = s.dataset.secaoConteudo === secao;
-            if (visivel && s.hidden) animar(s, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 280 });
+            if (visivel && s.hidden) animar(s, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
             s.hidden = !visivel;
         });
         $$('.painel-nav[data-nav="inicio"] a').forEach(a => {
@@ -465,7 +404,7 @@
                 selo.className = `selo ${bom === null ? "neutro" : bom ? "azul" : "vermelho"}`;
                 $("span", selo).textContent = cfg.delta(delta);
             }
-            animar(selo, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: 450 });
+            animar(selo, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio, delay: 450 });
             const desc = $(".descricao", cartao);
             desc.textContent = descricao;
             desc.title = dados.periodo_anterior
@@ -493,7 +432,7 @@
     const dica = $("#dica");
     function mostrarDica(html, x, y) {
         dica.innerHTML = html;
-        if (dica.hidden) { dica.hidden = false; animar(dica, [{ opacity: 0 }, { opacity: 1 }], { duration: MOV.rapido }); }
+        if (dica.hidden) { dica.hidden = false; animar(dica, [{ opacity: 0 }, { opacity: 1 }], { duration: M.DUR.rapido }); }
         const r = dica.getBoundingClientRect();
         let left = x + 14, top = y + 14;
         if (left + r.width > innerWidth - 8) left = x - r.width - 14;
@@ -613,8 +552,8 @@
             el("path", { d: `M${pts.join(" L")}`, fill: "none", stroke: c.cor, "stroke-width": 1.5, "stroke-linejoin": "round" }, camada);
         });
         if (animarGrafico) {
-            animar(camada, [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)" }], { duration: MOV.grafico, easing: "cubic-bezier(0.65, 0, 0.35, 1)" });
-            animar(camada, [{ transform: "scaleY(0.15)", opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: MOV.grafico + 150 });
+            animar(camada, [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)" }], { duration: M.DUR.grafico, easing: M.CURVA.suave });
+            animar(camada, [{ transform: "scaleY(0.15)", opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: M.DUR.grafico + 150 });
         }
         // Camada de interação: mira vertical + valores das séries
         const mira = el("line", { y1: m.topo, y2: m.topo + h, class: "mira", visibility: "hidden" }, svg);
@@ -658,7 +597,7 @@
         const ativas = fatias.filter(f => f.valor > 0);
         const folga = ativas.length > 1 ? (esp + 6) / r : 0; // espaço para as pontas arredondadas
         let ang = -Math.PI / 2;
-        if (animarGrafico) animar(svg, [{ transform: "rotate(-30deg) scale(0.92)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: MOV.grafico });
+        if (animarGrafico) animar(svg, [{ transform: "rotate(-30deg) scale(0.92)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: M.DUR.grafico });
         if (ativas.length === 1) {
             el("circle", { cx, cy, r, fill: "none", stroke: ativas[0].cor, "stroke-width": esp, class: "segmento" }, svg)
                 .addEventListener("mousemove", ev => mostrarDica(`${linhaDica(ativas[0].cor, `${esc(ativas[0].nome)}: ${ativas[0].valor} (100%)`)}`, ev.clientX, ev.clientY));
@@ -675,7 +614,7 @@
             const seg = el("path", { d: arco(a0, a1), fill: "none", stroke: f.cor, "stroke-width": esp, "stroke-linecap": "round", class: "segmento" }, svg);
             if (animarGrafico) {
                 seg.style.opacity = 0;
-                interpolar(MOV.grafico * Math.max(0.35, (a1 - a0) / (Math.PI * 2)) + 250, t => {
+                interpolar(M.DUR.grafico * Math.max(0.35, (a1 - a0) / (Math.PI * 2)) + 250, t => {
                     seg.style.opacity = t > 0 ? 1 : 0;
                     seg.setAttribute("d", arco(a0, a0 + (a1 - a0) * t));
                 }, 120 * i);
@@ -724,7 +663,7 @@
                         d: `M${x},${base} L${x},${y + rr} Q${x},${y} ${x + rr},${y} L${x + larguraBarra - rr},${y} Q${x + larguraBarra},${y} ${x + larguraBarra},${y + rr} L${x + larguraBarra},${base} Z`,
                         fill: c.cor, class: "barra",
                     }, svg);
-                    if (animarGrafico) animar(barra, [{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], { duration: 600, delay: 70 * f + 30 * i });
+                    if (animarGrafico) animar(barra, [{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], { duration: M.DUR.grafico, delay: 70 * f + 30 * i });
                 }
                 // Alvo de hover maior que a barra
                 const alvo = el("rect", { x, y: sy(yTicks[yTicks.length - 1]), width: larguraBarra, height: base - sy(yTicks[yTicks.length - 1]), fill: "transparent" }, svg);
@@ -757,7 +696,7 @@
             if (animarGrafico) {
                 const ordem = (a[kx] - mx.dominio[0]) / (mx.dominio[1] - mx.dominio[0]);
                 animar(ponto, [{ opacity: 0, transform: "scale(0)" }, { opacity: 1, transform: "scale(1)" }],
-                    { duration: 420, delay: 80 + ordem * 520, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
+                    { duration: M.DUR.lento, delay: 80 + ordem * 520, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
             }
             const alvo = el("circle", { cx, cy, r: 9, fill: "transparent", style: "cursor:pointer" }, svg);
             alvo.addEventListener("mousemove", ev => {
@@ -866,7 +805,7 @@
         linhas.forEach((linha, i) => {
             const atraso = 35 * Math.min(i, 12);
             const barra = $(".barra-risco > i", linha);
-            if (barra) animar(barra, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 650, delay: 120 + atraso });
+            if (barra) animar(barra, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: M.DUR.grafico, delay: 120 + atraso });
         });
     }
 
@@ -1175,14 +1114,15 @@
         const jaAberto = !fundo.hidden && !fundo._saida;
         if (!jaAberto) $(".modal", fundo).getAnimations().forEach(anim => anim.cancel());
         mostrar(fundo, [{ opacity: 0 }, { opacity: 1 }]);
-        if (!jaAberto) animar($(".modal", fundo), [{ opacity: 0, transform: "translateY(10px) scale(0.96)" }, { opacity: 1, transform: "none" }], { duration: 260 });
+        if (!jaAberto) animar($(".modal", fundo), [{ opacity: 0, transform: "translateY(10px) scale(0.96)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
         const alvo = $(`${id} input:not([type=hidden])`) || $(`${id} [data-fechar]`);
         if (alvo) alvo.focus();
     }
     function fecharModais() {
+        if (!$("#modalRisco").hidden) encerrarAtlasNoRisco();
         $$(".modal-fundo").forEach(m => {
             if (m.hidden || m._saida) return;
-            animar($(".modal", m), [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(6px) scale(0.97)" }], { duration: MOV.rapido, easing: MOV.entrada, fill: "forwards" });
+            animar($(".modal", m), [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(6px) scale(0.97)" }], { duration: M.DUR.rapido, easing: M.CURVA.entrada, fill: "forwards" });
             ocultar(m, [{ opacity: 1 }, { opacity: 0 }], () => { const mod = $(".modal", m); mod && mod.getAnimations().forEach(a => a.cancel()); });
         });
         if (focoAnterior) focoAnterior.focus();
@@ -1205,6 +1145,9 @@
         $("span", selo).textContent = aluno.status || "—";
         const lista = $("#riscoMotivos");
         lista.innerHTML = `<li class="neutro"><span>Calculando análise de risco…</span></li>`;
+        encerrarAtlasNoRisco();
+        riscoAtlas.aluno = aluno;
+        $("#riscoDica").hidden = true;
         abrirModal("#modalRisco");
         try {
             const r = await api(`/api/risco/${aluno.id}/`);
@@ -1214,10 +1157,172 @@
                 ? alertas.map(a => `<li class="${esc(a.gravidade)}"><span>${esc(a.texto)}</span></li>`).join("")
                 : `<li class="neutro"><span>Sem alertas</span></li>`;
             cascata($$("li", lista));
+            $("#riscoDica").hidden = !(alertas.length && window.SIMPA_ATLAS && window.SIMPA_ATLAS.consultar);
         } catch (_) {
             if (id === requisicaoRisco) lista.innerHTML = `<li class="critico"><span>Não foi possível carregar a análise de risco.</span></li>`;
         }
     }
+
+    // "Pergunte ao Atlas" na análise de risco: ao selecionar o texto de um motivo, um popover oferece
+    // perguntar ao Atlas ou copiar o trecho. A resposta aparece ali mesmo, abaixo dos motivos, e a
+    // conversa fica salva no módulo Atlas ("Continuar no Atlas").
+    const riscoAtlas = { aluno: null, consulta: null, token: 0, trecho: "" };
+    const popoverRisco = $("#popoverRisco");
+    const caixaAtlas = $("#riscoAtlas");
+    const textoAtlas = $(".msg-texto", caixaAtlas);
+    const pararAtlas = $("[data-parar]", caixaAtlas);
+    const continuarAtlas = $("[data-continuar]", caixaAtlas);
+    const notaAtlas = $("[data-nota]", caixaAtlas);
+
+    function trechoNosMotivos() {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+        const range = sel.getRangeAt(0);
+        if (!$("#riscoMotivos").contains(range.commonAncestorContainer)) return null;
+        const texto = sel.toString().replace(/\s+/g, " ").trim();
+        return texto ? { texto, range } : null;
+    }
+    function mostrarPopoverRisco(trecho) {
+        const modal = $("#modalRisco .modal");
+        const r = trecho.range.getBoundingClientRect();
+        const m = modal.getBoundingClientRect();
+        const aparecendo = popoverRisco.hidden;
+        riscoAtlas.trecho = trecho.texto;
+        popoverRisco.hidden = false;
+        const largura = popoverRisco.offsetWidth;
+        const x = Math.max(8, Math.min(r.left - m.left - 6, m.width - largura - 8));
+        popoverRisco.style.left = `${x}px`;
+        popoverRisco.style.top = `${r.top - m.top + modal.scrollTop - popoverRisco.offsetHeight - 10}px`;
+        if (aparecendo) animar(popoverRisco, [{ opacity: 0, transform: "translateY(8px) scale(0.9)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.rapido });
+    }
+    const esconderPopoverRisco = () => { popoverRisco.hidden = true; };
+
+    $("#riscoMotivos").addEventListener("mouseup", e => {
+        setTimeout(() => {
+            let trecho = trechoNosMotivos();
+            const span = e.target.closest("li:not(.neutro) > span");
+            if (!trecho && span) {
+                // Um clique sem arrastar seleciona o motivo inteiro
+                const range = document.createRange();
+                range.selectNodeContents(span);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+                trecho = trechoNosMotivos();
+            }
+            if (trecho && window.SIMPA_ATLAS) mostrarPopoverRisco(trecho);
+            else esconderPopoverRisco();
+        }, 0);
+    });
+    document.addEventListener("selectionchange", () => {
+        if (!popoverRisco.hidden && !trechoNosMotivos()) esconderPopoverRisco();
+    });
+    popoverRisco.addEventListener("mousedown", e => e.preventDefault());  // não desfaz a seleção
+    window.addEventListener("keydown", e => {
+        if (e.key === "Escape" && !popoverRisco.hidden) {
+            e.stopPropagation();  // o primeiro Esc só fecha o popover
+            esconderPopoverRisco();
+            window.getSelection().removeAllRanges();
+        }
+    }, true);
+    window.addEventListener("resize", esconderPopoverRisco);
+    popoverRisco.addEventListener("click", async e => {
+        const trecho = riscoAtlas.trecho;
+        if (e.target.closest("[data-copiar]")) {
+            esconderPopoverRisco();
+            try {
+                await navigator.clipboard.writeText(trecho);
+                toast("Trecho copiado.", "sucesso");
+            } catch (_) {
+                toast("Não foi possível copiar o trecho.", "erro");
+            }
+        } else if (e.target.closest("[data-perguntar]")) {
+            perguntarAoAtlasNoRisco(trecho);
+        }
+    });
+
+    function statusAtlasNoRisco(texto) {
+        const s = $(".atlas-status", caixaAtlas);
+        if (texto === null) { s.hidden = true; return; }
+        $(".atlas-status-texto", s).textContent = texto;
+        s.hidden = false;
+    }
+    function rodapeAtlasNoRisco({ nota = "", parar = false, conversa = null } = {}) {
+        notaAtlas.textContent = nota;
+        pararAtlas.hidden = !parar;
+        pararAtlas.disabled = false;
+        continuarAtlas.hidden = !conversa;
+        if (conversa) continuarAtlas.dataset.conversa = conversa;
+    }
+    // Para a resposta (se houver) e esconde a caixa: ao fechar o modal ou trocar de aluno
+    function encerrarAtlasNoRisco() {
+        riscoAtlas.token += 1;
+        if (riscoAtlas.consulta) riscoAtlas.consulta.parar();
+        riscoAtlas.consulta = null;
+        esconderPopoverRisco();
+        caixaAtlas.hidden = true;
+    }
+
+    function perguntarAoAtlasNoRisco(trecho) {
+        const atlas = window.SIMPA_ATLAS;
+        const aluno = riscoAtlas.aluno;
+        esconderPopoverRisco();
+        window.getSelection().removeAllRanges();
+        if (!trecho || !aluno) return;
+        if (!atlas || !atlas.consultar) { toast("O Atlas não está disponível agora.", "erro"); return; }
+        encerrarAtlasNoRisco();
+        $("#riscoDica").hidden = true;
+        const token = riscoAtlas.token;
+        const atual = () => token === riscoAtlas.token;
+        const pergunta = `Na análise de risco de ${aluno.nome}${aluno.matricula ? ` (matrícula ${aluno.matricula})` : ""}, ` +
+            `aparece: "${trecho}". O que isso indica e qual intervenção você recomenda? Responda em poucas linhas.`;
+        let texto = "";
+        textoAtlas.innerHTML = "";
+        rodapeAtlasNoRisco({ parar: true });
+        statusAtlasNoRisco(`Analisando ${aluno.nome}`);
+        caixaAtlas.hidden = false;
+        if (!semMovimento()) {
+            const altura = caixaAtlas.offsetHeight;
+            animar(caixaAtlas, [{ opacity: 0, height: "0px", marginTop: "-24px", overflow: "hidden" },
+                                { opacity: 1, height: `${altura}px`, marginTop: "0px", overflow: "hidden" }], { duration: M.DUR.medio, easing: M.CURVA.saida });
+        }
+        riscoAtlas.consulta = atlas.consultar(pergunta, {
+            aoTexto: trechoNovo => {
+                if (!atual()) return;
+                if (!texto) statusAtlasNoRisco(null);
+                const noFim = textoAtlas.scrollHeight - textoAtlas.scrollTop - textoAtlas.clientHeight < 40;
+                texto += trechoNovo;
+                atlas.renderizar(textoAtlas, texto, true);
+                if (noFim) textoAtlas.scrollTop = textoAtlas.scrollHeight;
+            },
+            aoFim: (mensagem, conversa) => {
+                if (!atual()) return;
+                riscoAtlas.consulta = null;
+                statusAtlasNoRisco(null);
+                if (typeof mensagem.texto === "string") texto = mensagem.texto;
+                atlas.renderizar(textoAtlas, texto || "_Você parou a resposta antes de o Atlas escrever._", false);
+                rodapeAtlasNoRisco({ nota: mensagem.interrompida ? "Resposta interrompida" : "", conversa: conversa && conversa.id });
+            },
+            aoErro: motivo => {
+                if (!atual()) return;
+                riscoAtlas.consulta = null;
+                statusAtlasNoRisco(null);
+                atlas.renderizar(textoAtlas, `_${motivo}_`, false);
+                rodapeAtlasNoRisco();
+            },
+        });
+    }
+    pararAtlas.addEventListener("click", () => {
+        if (!riscoAtlas.consulta) return;
+        riscoAtlas.consulta.parar();
+        pararAtlas.disabled = true;
+        notaAtlas.textContent = "Parando…";
+    });
+    continuarAtlas.addEventListener("click", () => {
+        const id = continuarAtlas.dataset.conversa;
+        fecharModais();
+        location.hash = id ? `atlas/${id}` : "atlas";
+    });
 
     // Novo / editar aluno (API REST /api/estudantes/, requer usuário autenticado)
     let alunoEmEdicao = null;
@@ -1362,7 +1467,7 @@
         if (!d.resultados.length) {
             const filtrado = estado.busca || cfg.status || estado.curso;
             linhas.innerHTML = `<p class="tabela-vazia">${filtrado ? "Nenhum aluno encontrado com os filtros atuais."
-                : q === "ativos" ? "Nenhum aluno em intervenção. Arraste alunos de SEUS ALUNOS até aqui."
+                : q === "ativos" ? "Nenhum aluno em intervenção."
                 : "Todos os alunos estão em intervenção."}</p>`;
         } else {
             linhas.innerHTML = d.resultados.map((a, i) => `${i ? '<div class="separador" style="margin:16px 0"></div>' : ""}
@@ -1463,7 +1568,7 @@
         ids.forEach(id => {
             const linha = $(`.tabela-linha[data-id="${id}"]`, linhasQuadro(q));
             if (!linha) return;
-            animar(linha, [{ backgroundColor: "rgba(37, 99, 235, 0.2)" }, { backgroundColor: "rgba(37, 99, 235, 0)" }], { duration: 1400, easing: "ease-out" });
+            animar(linha, [{ backgroundColor: "rgba(37, 99, 235, 0.2)" }, { backgroundColor: "rgba(37, 99, 235, 0)" }], { duration: M.DUR.grafico, easing: M.CURVA.saida });
             if (ids.length === 1) linha.scrollIntoView({ block: "nearest", behavior: semMovimento() ? "auto" : "smooth" });
         });
     }
@@ -1561,7 +1666,7 @@
         arraste.origem = { x: r.left - 13, y: r.top - 13 };
         arraste.fantasma = fantasma;
         arraste.ids.forEach(id => { const l = $(`.tabela-linha[data-id="${id}"]`, linhasQuadro(arraste.de)); l && l.classList.add("origem-arraste"); });
-        animar(fantasma, [{ opacity: 0.6, boxShadow: "0 0 0 rgba(0, 0, 0, 0)" }, { opacity: 1, boxShadow: "0 16px 40px rgba(0, 0, 0, 0.45)" }], { duration: 160 });
+        animar(fantasma, [{ opacity: 0.6, boxShadow: "0 0 0 rgba(0, 0, 0, 0)" }, { opacity: 1, boxShadow: "0 16px 40px rgba(0, 0, 0, 0.45)" }], { duration: M.DUR.rapido });
         mostrarZonaSoltar(arraste.para);
         rolarDuranteArraste();
     }
@@ -1609,11 +1714,11 @@
         };
         if (!soltou) {
             // Volta para o lugar de origem
-            const anim = animar(fantasma, [{ transform: atual }, { transform: `translate(${origem.x}px, ${origem.y}px)` }], { duration: 240, fill: "forwards" });
+            const anim = animar(fantasma, [{ transform: atual }, { transform: `translate(${origem.x}px, ${origem.y}px)` }], { duration: M.DUR.medio, fill: "forwards" });
             anim ? (anim.onfinish = encerrar) : encerrar();
             return;
         }
-        animar(fantasma, [{ transform: atual, opacity: 1 }, { transform: `${atual} scale(0.94)`, opacity: 0 }], { duration: 200, easing: MOV.entrada, fill: "forwards" });
+        animar(fantasma, [{ transform: atual, opacity: 1 }, { transform: `${atual} scale(0.94)`, opacity: 0 }], { duration: M.DUR.rapido, easing: M.CURVA.entrada, fill: "forwards" });
         setTimeout(() => { fantasma.remove(); }, semMovimento() ? 0 : 200);
         try {
             if (para === "ativos") {
@@ -1852,8 +1957,32 @@
     });
 
     // Utilidades compartilhadas com a tela GPS (gps.js)
-    window.SIMPA_UTIL = { $, $$, esc, toast, api, csrf, animar, cascata, cascataNovos, mostrar, ocultar, semMovimento, trocarIcones, MOV,
+    window.SIMPA_UTIL = { $, $$, esc, toast, api, csrf, animar, cascata, cascataNovos, mostrar, ocultar, semMovimento, trocarIcones, M, entrar: M.entrar, sair: M.sair, trocar: M.trocar,
         abrirMenu, fecharMenu, abrirModal, fecharModais, aprimorarSelecao, estado };
+
+    // Gráficos com o mesmo visual do Dashboard (o Atlas desenha os seus cartões com estas peças)
+    window.SIMPA_GRAFICO = { COR, PALETA_CURSOS, COR_STATUS, ORDEM_STATUS, METRICAS, el, eixos, niceTicks, fmtTick,
+        mostrarDica, esconderDica, linhaDica, semDados, abrirRisco };
+
+    // Ganchos usados pelo Atlas (atlas.js)
+    window.SIMPA_PAINEL = {
+        // "Ver no Dashboard" de um gráfico do Atlas: mesmos eixos e curso do cartão
+        focarGrafico(g) {
+            const valor = (id, v) => { const s = $(id); if (s && v && [...s.options].some(o => o.value === v)) { s.value = v; s.sincronizar && s.sincronizar(); } };
+            const nome = { distribuicao: "distribuicao", comparacao: "distribuicao", dispersao: "correlacao", proporcao: "proporcao" }[g.grafico];
+            if (nome === "distribuicao") valor("#distX", g.metrica);
+            if (nome === "correlacao") { valor("#corrX", "media"); valor("#corrY", "frequencia"); }
+            if (nome === "proporcao") valor("#proporcaoDados", g.agrupar);
+            if ((g.curso || "") !== estado.curso && g.grafico !== "comparacao") definirCurso(g.curso || "");
+            location.hash = "dashboard";
+            const alvo = $(`#grafico${nome[0].toUpperCase()}${nome.slice(1)}`)?.closest(".cartao");
+            setTimeout(() => {  // depois da troca de seção (hashchange)
+                if (!alvo) return;
+                alvo.scrollIntoView({ block: "center", behavior: semMovimento() ? "auto" : "smooth" });
+                animar(alvo, [{ boxShadow: "0 0 0 2px rgba(37, 99, 235, 0.9)" }, { boxShadow: "0 0 0 2px rgba(37, 99, 235, 0)" }], { duration: 1400, delay: 300, easing: M.CURVA.saida });
+            }, 80);
+        },
+    };
 
     // ------------------------------------------------------------------
     // Inicialização

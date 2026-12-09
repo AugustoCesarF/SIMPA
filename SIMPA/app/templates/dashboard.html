@@ -7,6 +7,7 @@
     <link rel="preload" href="{% static 'simpa/fonts/SIMPASans-Regular.woff2' %}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="{% static 'simpa/fonts/SIMPASans-Medium.woff2' %}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{% static 'simpa/fonts/simpa-sans.css' %}">
+    <link rel="stylesheet" href="{% static 'simpa/movimento.css' %}?v={{ versao_estaticos }}">
     <link rel="stylesheet" href="{% static 'simpa/painel.css' %}?v={{ versao_estaticos }}">
 </head>
 <body>
@@ -587,17 +588,30 @@
                                 <img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt="">
                             </button>
                         </div>
+                        <!-- Origem e destino: minha localização, blocos, pontos de referência e serviços -->
+                        <div class="gps-trajeto">
+                            <label class="campo-selecao"><span class="rotulo">Saindo de</span>
+                                <select class="selecao" hidden id="gpsOrigem"><option value="gps">Minha localização</option></select>
+                            </label>
+                            <label class="campo-selecao"><span class="rotulo">Indo para</span>
+                                <select class="selecao" hidden id="gpsDestino"><option value="">—</option></select>
+                            </label>
+                        </div>
                         <div class="gps-resumo-tempo">
                             <p class="gps-h6" id="gpsNavTempo">—</p>
                             <p id="gpsNavChegada"></p>
                         </div>
                     </div>
                     <div class="gps-cartao gps-passo" aria-live="polite">
-                        <img class="icone" id="gpsPassoIcone" src="{% static 'simpa/icons/seta-cima.svg' %}" alt="">
-                        <div class="gps-passo-textos">
-                            <p class="gps-h6" id="gpsPassoTexto">Calculando a rota…</p>
-                            <p id="gpsPassoDistancia"></p>
+                        <div class="gps-passo-atual">
+                            <img class="icone" id="gpsPassoIcone" src="{% static 'simpa/icons/seta-cima.svg' %}" alt="">
+                            <div class="gps-passo-textos">
+                                <p class="gps-h6" id="gpsPassoTexto">Calculando a rota…</p>
+                                <p id="gpsPassoDistancia"></p>
+                            </div>
                         </div>
+                        <!-- Rota entre dois lugares do campus: todos os passos de uma vez -->
+                        <ol class="gps-passos" id="gpsPassos" aria-label="Passos da rota" hidden></ol>
                     </div>
                 </div>
 
@@ -658,6 +672,34 @@
         </div>
         <p class="rotulo">Motivos identificados</p>
         <ul class="motivos" id="riscoMotivos" aria-live="polite"></ul>
+        <p class="risco-dica small" id="riscoDica" hidden>Selecione um motivo para perguntar ao Atlas.</p>
+        <!-- Resposta do Atlas sobre o trecho selecionado -->
+        <div class="risco-atlas" id="riscoAtlas" hidden>
+            <img class="icone risco-atlas-icone" src="{% static 'simpa/icons/atlas-ativo.svg' %}" alt="">
+            <div class="risco-atlas-corpo">
+                <div class="atlas-status" role="status" hidden>
+                    <span class="atlas-pontos" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="atlas-status-texto"></span>
+                </div>
+                <div class="msg-texto" aria-live="polite"></div>
+                <div class="risco-atlas-rodape">
+                    <span class="small" data-nota></span>
+                    <button type="button" class="risco-atlas-link" data-parar hidden>Parar</button>
+                    <button type="button" class="risco-atlas-link" data-continuar hidden>Continuar no Atlas</button>
+                </div>
+            </div>
+        </div>
+        <!-- Aparece sobre o texto selecionado nos motivos -->
+        <div class="popover-selecao" id="popoverRisco" role="toolbar" aria-label="Trecho selecionado" hidden>
+            <button type="button" class="popover-atlas" data-perguntar>
+                <img class="icone" src="{% static 'simpa/icons/atlas-ativo.svg' %}" alt="">
+                <span>Pergunte ao Atlas</span>
+            </button>
+            <button type="button" data-copiar>
+                <img class="icone" src="{% static 'simpa/icons/copiar.svg' %}" alt="">
+                <span>Copiar</span>
+            </button>
+        </div>
     </div>
 </div>
 
@@ -901,6 +943,7 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script>window.SIMPA_VENDOR = { htmlToImage: "{% static 'simpa/vendor/html-to-image.js' %}", jspdf: "{% static 'simpa/vendor/jspdf.umd.min.js' %}" };</script>
+<script src="{% static 'simpa/movimento.js' %}?v={{ versao_estaticos }}"></script>
 <script src="{% static 'simpa/painel.js' %}?v={{ versao_estaticos }}"></script>
 <script>window.SIMPA_MAPBOX = { token: "{{ mapbox.token }}", js: "https://api.mapbox.com/mapbox-gl-js/v{{ mapbox.versao }}/mapbox-gl.js", css: "https://api.mapbox.com/mapbox-gl-js/v{{ mapbox.versao }}/mapbox-gl.css", icones: "{% static 'simpa/icons/' %}" };</script>
 <script src="{% static 'simpa/gps.js' %}?v={{ versao_estaticos }}"></script>
