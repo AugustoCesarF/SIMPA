@@ -608,11 +608,11 @@
         const ol = $("#gpsPassos");
         $(".gps-passo-atual").hidden = true;
         ol.hidden = false;
-        ol.innerHTML = aviso ? `<li><img class="icone" src="${CFG.icones}ver-no-mapa.svg" alt=""><span>${esc(aviso)}</span></li>`
+        ol.innerHTML = aviso ? `<li><img class="icone" src="${CFG.icones}ver-no-mapa.svg" alt=""><span><span>${esc(aviso)}</span></span></li>`
             : lista.map(s => {
                 const ultimo = s.maneuver.type === "arrive";
                 const texto = ultimo ? `Chegada: ${estado.rota.destino.nome}` : s.maneuver.instruction || "Siga em frente";
-                return `<li><img class="icone" src="${CFG.icones}${iconeManobra(s.maneuver)}" alt=""><span>${esc(texto)}${!ultimo && s.distance ? `<small>${fmtDist(s.distance)}</small>` : ""}</span></li>`;
+                return `<li><img class="icone" src="${CFG.icones}${iconeManobra(s.maneuver)}" alt=""><span><span>${esc(texto)}</span>${!ultimo && s.distance ? `<small>${fmtDist(s.distance)}</small>` : ""}</span></li>`;
             }).join("");
         ol.scrollTop = 0;
         U.cascata($$("li", ol), { passo: 30, max: 10 });

@@ -726,7 +726,9 @@ button.gps-item:hover { background: var(--cinza-escuro); }
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 .gps-resumo-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.gps-resumo-topo h2 { font-size: var(--texto-h6, 19.2px); font-weight: 500; text-box: trim-both cap alphabetic; min-width: 0; overflow: clip; overflow-clip-margin: 6px; text-overflow: ellipsis; white-space: nowrap; }
+.gps-resumo-topo h2 { flex: 1; font-size: var(--texto-h6, 19.2px); font-weight: 500; text-box: trim-both cap alphabetic; min-width: 0; overflow: clip; overflow-clip-margin: 6px; text-overflow: ellipsis; white-space: nowrap; }
+/* O botão de encerrar mantém 38px; o título longo é truncado com reticências */
+.gps-resumo-topo .botao-acoes { flex: none; }
 .gps-resumo-tempo, .gps-passo-textos { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .gps-h6 { font-size: var(--texto-h6, 19.2px); font-weight: 500; text-box: trim-both cap alphabetic; }
 .gps-resumo-tempo p:not(.gps-h6), .gps-passo-textos p:not(.gps-h6) { text-box: trim-both cap alphabetic; }
@@ -740,12 +742,15 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .gps-trajeto .opcoes { max-height: 296px; overflow-y: auto; overscroll-behavior: contain; width: 240px; }
 .gps-trajeto .campo-selecao:last-child .opcoes { left: auto; right: 0; }
 /* Passos da rota entre dois lugares (sem GPS) */
-.gps-passos { list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; margin: -4px -8px; padding: 0 8px; }
+.gps-passos { list-style: none; display: flex; flex-direction: column; max-height: 272px; overflow-y: auto; overscroll-behavior: contain; margin-right: -8px; padding-right: 8px; }
 .gps-passos[hidden] { display: none; }
-.gps-passos li { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 0; border-top: 1px solid var(--cinza-escuro); }
-.gps-passos li:first-child { border-top: 0; }
+/* Cada passo segue a métrica dos itens do protótipo: 12px de respiro, 8px entre ícone e texto e entre instrução e distância */
+.gps-passos li { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-top: 1px solid var(--cinza-escuro); }
+.gps-passos li:first-child { border-top: 0; padding-top: 0; }
+.gps-passos li:last-child { padding-bottom: 0; }
 .gps-passos li .icone { flex: none; }
-.gps-passos li > span { display: flex; flex-direction: column; gap: 6px; min-width: 0; line-height: 1.25; }
+.gps-passos li > span { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.gps-passos li > span > * { display: block; line-height: 1.3; text-box: trim-both cap alphabetic; }
 .gps-passos li small { color: var(--cinza-claro); font-size: inherit; }
 .gps-passo-textos .gps-h6 { line-height: 1.25; text-box: none; }
 
@@ -842,7 +847,6 @@ button.gps-item:hover { background: var(--cinza-escuro); }
     .gps-aviso { padding: 24px; }
     .gps .mapboxgl-ctrl-bottom-left { left: 0; }
 }
-}
 
 
 /* ---------- Social → Comunidades ---------- */
@@ -850,7 +854,9 @@ button.gps-item:hover { background: var(--cinza-escuro); }
    rolam só as publicações (entre a barra e o campo de mensagem) e a lista de membros. */
 .app[data-modulo="social"] .conteudo { height: 100vh; overflow: hidden; }
 #secao-social:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.social { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 680fr) minmax(280px, 328fr); gap: 23px; }
+/* A linha da grade tem a altura da tela: uma lista longa de membros rola dentro do cartão em vez de
+   esticar a página e empurrar o campo de publicação para fora da tela */
+.social { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 680fr) minmax(280px, 328fr); grid-template-rows: minmax(0, 1fr); gap: 23px; }
 .social-feed { display: flex; flex-direction: column; gap: 24px; min-width: 0; min-height: 0; }
 .social .cartao { border-radius: 20px; }
 
@@ -872,6 +878,17 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .feed-boas-vindas p { color: var(--cinza-claro); text-box: trim-both cap alphabetic; }
 .feed { display: flex; flex-direction: column; gap: 24px; }
 .feed.carregando { opacity: 0.55; }
+/* Social sem nenhuma comunidade: só o convite para criar, centralizado */
+.social.sem-comunidades { grid-template-columns: minmax(0, 1fr); }
+.social.sem-comunidades .feed-barra, .social.sem-comunidades .feed-boas-vindas,
+.social.sem-comunidades .postar, .social.sem-comunidades .social-lateral { display: none; }
+.social.sem-comunidades .feed-rolagem { justify-content: center; }
+.social-vazio { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 400px; margin: 0 auto; padding: 24px; text-align: center; }
+.social-vazio-icone { width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: var(--azul-20); margin-bottom: 8px; }
+.social-vazio-icone .icone { width: 24px; height: 24px; }
+.social-vazio h2 { font-size: var(--texto-h6, 19.2px); font-weight: 500; text-box: trim-both cap alphabetic; }
+.social-vazio p { color: var(--cinza-claro); line-height: 1.5; }
+.social-vazio .botao { margin-top: 8px; }
 .feed-vazio { color: var(--cinza-claro); text-align: center; padding: 8px 16px 24px; line-height: 1.5; }
 .feed-data { display: flex; align-items: center; gap: 8px; color: var(--cinza-claro); margin: 0 -2px; }
 .feed-data span { text-box: trim-both cap alphabetic; white-space: nowrap; }

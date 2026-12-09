@@ -113,11 +113,20 @@
         }
         const alvo = estado.comunidades.find(c => c.id === idComunidade) || comunidadeAtual() || suasComunidades()[0] || estado.comunidades[0];
         renderizarComunidades();
+        // Sem nenhuma comunidade: as comunidades são criadas pelos usuários, então o Social mostra só o convite
+        $(".social").classList.toggle("sem-comunidades", !alvo);
         if (!alvo) {
             estado.atual = null;
-            $("#canalNome").textContent = "Nenhuma comunidade";
-            $("#boasVindasTitulo").textContent = "Ainda não há comunidades";
-            $("#feed").innerHTML = `<p class="feed-vazio">${estado.usuario.pode_criar ? "Use “Criar comunidade” no painel ao lado." : "Quando a equipe criar uma comunidade, ela aparece aqui."}</p>`;
+            const criar = estado.usuario.pode_criar;
+            $("#feed").innerHTML = `<div class="social-vazio">
+                <span class="social-vazio-icone"><img class="icone" src="${ICONE("comunidade")}" alt=""></span>
+                <h2>Nenhuma comunidade ainda</h2>
+                <p>${criar ? "Crie a primeira comunidade para um curso, uma turma ou um grupo. Ao vincular um curso, os alunos dele entram como membros."
+                    : "Quando um professor criar uma comunidade, ela aparece aqui."}</p>
+                ${criar ? `<button class="botao botao-primario" type="button" data-criar-comunidade><img class="icone" src="${ICONE("adicionar")}" alt=""><span>Criar comunidade</span></button>` : ""}
+            </div>`;
+            const botao = $("[data-criar-comunidade]", $("#feed"));
+            if (botao) botao.addEventListener("click", () => $("#criarComunidade").click());
             $("#membrosLista").innerHTML = "";
             return;
         }
@@ -133,7 +142,9 @@
         img.src = ICONE(explorando ? "explorar-ativo" : "explorar");
         const lista = suasComunidades();
         if (!lista.length) {
-            $("#listaComunidades").innerHTML = `<p class="vazio">Você ainda não participa de nenhuma comunidade. Use “Explorar” para pedir para entrar.</p>`;
+            $("#listaComunidades").innerHTML = `<p class="vazio">${estado.comunidades.length
+                ? "Você ainda não participa de nenhuma comunidade. Use “Explorar” para pedir para entrar."
+                : "Ainda não há comunidades."}</p>`;
             return;
         }
         $("#listaComunidades").innerHTML = lista.map(c => {
@@ -179,6 +190,7 @@
     }
 
     function selecionar(id) {
+        $(".social").classList.remove("sem-comunidades");
         const trocou = estado.atual !== null && estado.atual !== undefined && estado.atual !== id;
         estado.atual = id;
         estado.respondendo = {};
