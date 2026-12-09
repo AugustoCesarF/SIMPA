@@ -740,12 +740,15 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .gps-trajeto .opcoes { max-height: 296px; overflow-y: auto; overscroll-behavior: contain; width: 240px; }
 .gps-trajeto .campo-selecao:last-child .opcoes { left: auto; right: 0; }
 /* Passos da rota entre dois lugares (sem GPS) */
-.gps-passos { list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; margin: -4px -8px; padding: 0 8px; }
+.gps-passos { list-style: none; display: flex; flex-direction: column; max-height: 272px; overflow-y: auto; overscroll-behavior: contain; margin-right: -8px; padding-right: 8px; }
 .gps-passos[hidden] { display: none; }
-.gps-passos li { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 0; border-top: 1px solid var(--cinza-escuro); }
-.gps-passos li:first-child { border-top: 0; }
+/* Cada passo segue a métrica dos itens do protótipo: 12px de respiro, 8px entre ícone e texto e entre instrução e distância */
+.gps-passos li { display: flex; align-items: center; gap: 8px; padding: 12px 0; border-top: 1px solid var(--cinza-escuro); }
+.gps-passos li:first-child { border-top: 0; padding-top: 0; }
+.gps-passos li:last-child { padding-bottom: 0; }
 .gps-passos li .icone { flex: none; }
-.gps-passos li > span { display: flex; flex-direction: column; gap: 6px; min-width: 0; line-height: 1.25; }
+.gps-passos li > span { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.gps-passos li > span > * { display: block; line-height: 1.3; text-box: trim-both cap alphabetic; }
 .gps-passos li small { color: var(--cinza-claro); font-size: inherit; }
 .gps-passo-textos .gps-h6 { line-height: 1.25; text-box: none; }
 
