@@ -12,14 +12,20 @@ class SocialComunidadesTestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
-        self.ia = Comunidade.objects.get(nome="Inteligência Artificial")
+        self.ia = Comunidade.objects.create(nome="Inteligência Artificial", curso="Inteligência Artificial")
         self.prof = User.objects.create_user(username="geovani", first_name="Geovani", last_name="Dias", password="senha_segura_123", is_staff=True)
         self.aluno = User.objects.create_user(username="ana", first_name="Ana", password="senha_segura_123")
 
-    def test_comunidades_iniciais_e_membros_do_curso(self):
+    def test_sem_comunidades_predefinidas(self):
+        self.ia.delete()
         r = self.client.get("/api/social/comunidades/")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual({c["nome"] for c in r.data["comunidades"]}, {"Inteligência Artificial", "Engenharia de Software", "Engenharia Civil"})
+        self.assertEqual(r.data["comunidades"], [])
+
+    def test_comunidade_criada_pelo_usuario_e_membros_do_curso(self):
+        r = self.client.get("/api/social/comunidades/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual({c["nome"] for c in r.data["comunidades"]}, {"Inteligência Artificial"})
         self.assertFalse(r.data["usuario"]["autenticado"])
         # Sem estudantes no banco: membros vêm da demonstração do curso
         m = self.client.get(f"/api/social/comunidades/{self.ia.id}/membros/").data
@@ -217,7 +223,7 @@ class SocialCanaisMidiaTests(TestCase):
 
 class SocialExplorarTests(TestCase):
     def setUp(self):
-        self.c = Comunidade.objects.get(nome="Engenharia de Software")
+        self.c = Comunidade.objects.create(nome="Engenharia de Software", curso="Engenharia de Software", cor="vermelho")
         self.prof = User.objects.create_user("prof4", password="x", is_staff=True)
         self.aluno = User.objects.create_user("aluno4", password="x", first_name="Ana", last_name="Clara")
         AdministradorComunidade.objects.create(comunidade=self.c, user=self.prof, papel="Professor")

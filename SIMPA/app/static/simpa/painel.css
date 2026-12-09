@@ -847,7 +847,6 @@ button.gps-item:hover { background: var(--cinza-escuro); }
     .gps-aviso { padding: 24px; }
     .gps .mapboxgl-ctrl-bottom-left { left: 0; }
 }
-}
 
 
 /* ---------- Social → Comunidades ---------- */
@@ -855,7 +854,9 @@ button.gps-item:hover { background: var(--cinza-escuro); }
    rolam só as publicações (entre a barra e o campo de mensagem) e a lista de membros. */
 .app[data-modulo="social"] .conteudo { height: 100vh; overflow: hidden; }
 #secao-social:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.social { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 680fr) minmax(280px, 328fr); gap: 23px; }
+/* A linha da grade tem a altura da tela: uma lista longa de membros rola dentro do cartão em vez de
+   esticar a página e empurrar o campo de publicação para fora da tela */
+.social { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 680fr) minmax(280px, 328fr); grid-template-rows: minmax(0, 1fr); gap: 23px; }
 .social-feed { display: flex; flex-direction: column; gap: 24px; min-width: 0; min-height: 0; }
 .social .cartao { border-radius: 20px; }
 
@@ -877,6 +878,17 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .feed-boas-vindas p { color: var(--cinza-claro); text-box: trim-both cap alphabetic; }
 .feed { display: flex; flex-direction: column; gap: 24px; }
 .feed.carregando { opacity: 0.55; }
+/* Social sem nenhuma comunidade: só o convite para criar, centralizado */
+.social.sem-comunidades { grid-template-columns: minmax(0, 1fr); }
+.social.sem-comunidades .feed-barra, .social.sem-comunidades .feed-boas-vindas,
+.social.sem-comunidades .postar, .social.sem-comunidades .social-lateral { display: none; }
+.social.sem-comunidades .feed-rolagem { justify-content: center; }
+.social-vazio { display: flex; flex-direction: column; align-items: center; gap: 16px; max-width: 400px; margin: 0 auto; padding: 24px; text-align: center; }
+.social-vazio-icone { width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: var(--azul-20); margin-bottom: 8px; }
+.social-vazio-icone .icone { width: 24px; height: 24px; }
+.social-vazio h2 { font-size: var(--texto-h6, 19.2px); font-weight: 500; text-box: trim-both cap alphabetic; }
+.social-vazio p { color: var(--cinza-claro); line-height: 1.5; }
+.social-vazio .botao { margin-top: 8px; }
 .feed-vazio { color: var(--cinza-claro); text-align: center; padding: 8px 16px 24px; line-height: 1.5; }
 .feed-data { display: flex; align-items: center; gap: 8px; color: var(--cinza-claro); margin: 0 -2px; }
 .feed-data span { text-box: trim-both cap alphabetic; white-space: nowrap; }
