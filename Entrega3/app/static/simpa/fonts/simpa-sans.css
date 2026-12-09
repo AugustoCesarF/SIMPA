@@ -1,0 +1,100 @@
+/* SIMPA Sans — fonte do protótipo (SIL Open Font License 1.1, veja OFL.txt).
+   Arquivos WOFF2 servidos pelo próprio sistema, sem depender de serviços externos. */
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-ExtraLight.woff2") format("woff2");
+    font-weight: 200;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-ExtraLightItalic.woff2") format("woff2");
+    font-weight: 200;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-Light.woff2") format("woff2");
+    font-weight: 300;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-LightItalic.woff2") format("woff2");
+    font-weight: 300;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-Regular.woff2") format("woff2");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-Italic.woff2") format("woff2");
+    font-weight: 400;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-Medium.woff2") format("woff2");
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-MediumItalic.woff2") format("woff2");
+    font-weight: 500;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-SemiBold.woff2") format("woff2");
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-SemiBoldItalic.woff2") format("woff2");
+    font-weight: 600;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-Bold.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-BoldItalic.woff2") format("woff2");
+    font-weight: 700;
+    font-style: italic;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-ExtraBold.woff2") format("woff2");
+    font-weight: 800;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "SIMPA Sans";
+    src: url("SIMPASans-ExtraBoldItalic.woff2") format("woff2");
+    font-weight: 800;
+    font-style: italic;
+    font-display: swap;
+}

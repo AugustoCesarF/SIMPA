@@ -4,10 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SIMPA — Painel do Aluno</title>
+    <link rel="stylesheet" href="/static/simpa/fonts/simpa-sans.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'Inter', sans-serif; background: #0b0f1a; color: #e0e6f0; min-height: 100vh; }
+        body { font-family: 'SIMPA Sans', 'Inter', sans-serif; background: #0b0f1a; color: #e0e6f0; min-height: 100vh; }
 
         /* SIDEBAR */
         .sidebar {
@@ -158,9 +159,13 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
                 Dados do AVA
             </a>
+            <a class="nav-link" href="/dashboard/">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                Dashboard Geral
+            </a>
         </nav>
         <div class="logout-area">
-            <a href="/" onclick="sessionStorage.clear();">
+            <a href="/login/" onclick="sessionStorage.clear();">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
                 Sair
             </a>

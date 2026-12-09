@@ -1,0 +1,7 @@
+{% extends "acesso/base.html" %}
+{% block titulo %}Senha alterada{% endblock %}
+{% block cabecalho %}Senha alterada{% endblock %}
+{% block conteudo %}
+    <p class="acesso-texto">Sua senha foi alterada. Agora é só entrar com a nova senha.</p>
+    <a class="botao botao-primario" href="{% url 'login' %}"><span>Entrar</span></a>
+{% endblock %}

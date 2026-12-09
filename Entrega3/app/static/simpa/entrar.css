@@ -1,0 +1,126 @@
+/* SIMPA — telas de acesso (Login e recuperação de senha), conforme o protótipo do Figma */
+:root {
+    --noite: #191C1E;
+    --grafite: #1E2123;
+    --cinza-escuro: #2D3133;
+    --cinza-claro: #8E9193;
+    --branco: #F8FAFC;
+    --azul: #2563EB;
+    --vermelho: #EB2528;
+    --azul-20: rgba(37, 99, 235, 0.2);
+    --vermelho-20: rgba(235, 37, 40, 0.2);
+    --fonte: "SIMPA Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { min-height: 100%; }
+body {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+    background: var(--noite); color: var(--branco);
+    font-family: var(--fonte); font-size: 16px; line-height: normal;
+    font-feature-settings: "lnum" 1, "pnum" 1;
+    -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+a { color: inherit; }
+/* Plano de fundo animado (o mesmo do Painel): gradiente em CSS por baixo e o gradiente "sheen" por cima */
+.fundo-gradiente {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+    background:
+        radial-gradient(120% 80% at 80% 0%, rgba(142, 145, 147, 0.10), transparent 60%),
+        radial-gradient(90% 70% at 10% 100%, rgba(45, 49, 51, 0.55), transparent 70%),
+        linear-gradient(160deg, #1E2123 0%, #191C1E 55%, #1E2123 100%);
+}
+.fundo-gradiente iframe { width: 100%; height: 100%; border: 0; display: block; opacity: 0; transition: opacity var(--dur-grafico) var(--ease-suave); }
+.fundo-gradiente iframe.carregado { opacity: 1; }
+.acesso { box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Cartão: 417px, padding 24, espaço 24, raio 12 */
+.acesso {
+    width: 417px; max-width: 100%;
+    display: flex; flex-direction: column; gap: 24px; padding: 24px;
+    background: var(--grafite); border: 1px solid var(--cinza-escuro); border-radius: 12px;
+    animation: acesso-entra var(--dur-lento) var(--mov-saida) both;
+}
+@keyframes acesso-entra { from { opacity: 0; transform: translateY(12px); } }
+.acesso-logo { width: 46.2px; height: 34.4px; display: block; }
+.acesso h1 { font-size: 27.65px; font-weight: 500; text-box: trim-both cap alphabetic; }
+.acesso-texto { color: var(--cinza-claro); line-height: 1.4; }
+.acesso form { display: flex; flex-direction: column; gap: 24px; }
+
+.campo { display: flex; flex-direction: column; gap: 8px; }
+.campo-senha { align-items: flex-end; }
+.campo-senha > .campo { width: 100%; }
+.rotulo {
+    font-size: 13.33px; font-weight: 500; letter-spacing: 0.4px; text-transform: uppercase;
+    color: var(--cinza-claro); text-box: trim-both cap alphabetic;
+}
+/* Campo igual ao protótipo: contorno de 1px Cinza-escuro, raio 11. No foco só a cor da borda muda
+   (sem halo nem contorno extra em volta do campo). */
+.entrada {
+    width: 100%; height: 38px; padding: 0 12px;
+    background: transparent; border: 1px solid var(--cinza-escuro); border-radius: 11px;
+    color: var(--branco); outline: none; box-shadow: none;
+    transition: border-color var(--dur-rapido) var(--ease-suave);
+}
+.entrada::placeholder { color: var(--cinza-claro); opacity: 1; }
+.entrada:focus, .entrada:focus-visible { outline: none; border-color: var(--azul); box-shadow: none; }
+.entrada[aria-invalid="true"] { border-color: var(--vermelho); }
+/* Autofill do navegador: ele pinta um fundo claro com cantos arredondados que aparecia como arcos dentro
+   do campo. A transição de fundo fica "presa" (nunca troca de cor), o campo segue transparente, e só o
+   texto recebe a cor do sistema. */
+.entrada:-webkit-autofill, .entrada:-webkit-autofill:hover, .entrada:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--branco); caret-color: var(--branco); box-shadow: none;
+    transition: border-color var(--dur-rapido) var(--ease-suave), background-color 9999s ease-out 0s;
+}
+.erro-campo { color: #f87171; font-size: 13.33px; line-height: 1.3; }
+
+.link { color: var(--azul); text-decoration: none; text-box: trim-both cap alphabetic; border-radius: 4px; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.link:focus-visible { outline: 2px solid var(--azul); outline-offset: 3px; }
+
+/* Caixa "Lembre-se de mim" (componente Caixa: 20px, raio 6) */
+.lembrar { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; align-self: flex-start; user-select: none; }
+.lembrar input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.caixa {
+    width: 20px; height: 20px; border-radius: 6px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--cinza-escuro); background: transparent;
+    transition: background var(--dur-rapido), border-color var(--dur-rapido);
+}
+.caixa img { width: 16px; height: 16px; opacity: 0; transform: scale(0.6); transition: opacity var(--dur-rapido), transform var(--dur-medio) var(--ease-saida); }
+.lembrar input:checked + .caixa { background: var(--azul); border-color: var(--azul); }
+.lembrar input:checked + .caixa img { opacity: 1; transform: none; }
+.lembrar input:focus-visible + .caixa { box-shadow: 0 0 0 3px var(--azul-20); }
+.lembrar span:last-child { text-box: trim-both cap alphabetic; }
+
+/* Botões (38px, raio 12) */
+.botao {
+    width: 100%; height: 38px; padding: 8px 12px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    border-radius: 12px; border: 1px solid var(--cinza-escuro); background: var(--grafite);
+    cursor: pointer; text-decoration: none;
+    transition: background var(--dur-rapido), border-color var(--dur-rapido), transform var(--dur-micro);
+}
+.botao span { text-box: trim-both cap alphabetic; }
+.botao:hover { background: var(--cinza-escuro); }
+.botao:active { transform: scale(0.99); }
+.botao:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--azul-20); border-color: var(--azul); }
+.botao-primario { background: var(--azul); border-color: transparent; }
+.botao-primario:hover { background: #1d4fd8; }
+.botao[aria-busy="true"] { opacity: 0.7; pointer-events: none; }
+.botao img { width: 20px; height: 20px; }
+
+/* Avisos (erro geral, sucesso) */
+.aviso { display: flex; gap: 8px; padding: 12px; border-radius: 12px; line-height: 1.4; }
+.aviso.erro { background: var(--vermelho-20); color: #fca5a5; }
+.aviso.sucesso, .aviso.info { background: var(--azul-20); color: #93b4ff; }
+.voltar { align-self: center; }
+
+@media (max-width: 480px) {
+    body { padding: 16px; align-items: flex-start; padding-top: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .acesso { animation: none; }
+    .caixa img, .entrada, .botao { transition: none; }
+}
