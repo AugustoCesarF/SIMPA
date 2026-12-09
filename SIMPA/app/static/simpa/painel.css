@@ -726,7 +726,9 @@ button.gps-item:hover { background: var(--cinza-escuro); }
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 .gps-resumo-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.gps-resumo-topo h2 { font-size: var(--texto-h6, 19.2px); font-weight: 500; text-box: trim-both cap alphabetic; min-width: 0; overflow: clip; overflow-clip-margin: 6px; text-overflow: ellipsis; white-space: nowrap; }
+.gps-resumo-topo h2 { flex: 1; font-size: var(--texto-h6, 19.2px); font-weight: 500; text-box: trim-both cap alphabetic; min-width: 0; overflow: clip; overflow-clip-margin: 6px; text-overflow: ellipsis; white-space: nowrap; }
+/* O botão de encerrar mantém 38px; o título longo é truncado com reticências */
+.gps-resumo-topo .botao-acoes { flex: none; }
 .gps-resumo-tempo, .gps-passo-textos { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .gps-h6 { font-size: var(--texto-h6, 19.2px); font-weight: 500; text-box: trim-both cap alphabetic; }
 .gps-resumo-tempo p:not(.gps-h6), .gps-passo-textos p:not(.gps-h6) { text-box: trim-both cap alphabetic; }
