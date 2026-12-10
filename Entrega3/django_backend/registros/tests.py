@@ -19,6 +19,7 @@ class RegistrosEAPITestCase(TestCase):
             password="senha_segura_123",
             first_name="Carlos",
             last_name="Silva",
+            is_staff=True,
         )
         self.client.force_authenticate(user=self.user)
 
@@ -180,6 +181,7 @@ class AuthTokenTestCase(TestCase):
         response_me = authenticated_client.get("/api/auth/me/")
         self.assertEqual(response_me.status_code, status.HTTP_200_OK)
         self.assertEqual(response_me.data["username"], "docente1")
+        self.assertEqual(response_me.data["papel"], "Aluno")
 
         # Testar /api/auth/logout/ (revogação)
         response_logout = authenticated_client.post("/api/auth/logout/")
@@ -192,6 +194,7 @@ class PainelAPITestCase(TestCase):
 
     def setUp(self):
         self.client = APIClient()
+        self.equipe = User.objects.create_user(username="painel_prof", password="senha_segura_123", is_staff=True)
         self.turma_a = Turma.objects.create(nome="Cálculo I", codigo="CAL1", curso="Inteligência Artificial", periodo="2026/1")
         self.turma_b = Turma.objects.create(nome="Algoritmos", codigo="ALG1", curso="Inteligência Artificial", periodo="2026/2")
 
@@ -217,6 +220,9 @@ class PainelAPITestCase(TestCase):
             (self.turma_a, "2026/1", 8.0, 90.0), (self.turma_b, "2026/2", 6.0, 80.0)])
         self._aluno("Bruno Reis", "B1", "Engenharia de Software", [
             (self.turma_a, "2026/1", 3.0, 60.0), (self.turma_b, "2026/2", None, None)])
+        # Anônimo não pode acessar dados reais do banco
+        self.assertEqual(self.client.get("/api/painel/resumo/").status_code, status.HTTP_401_UNAUTHORIZED)
+        self.client.force_authenticate(self.equipe)
         response = self.client.get("/api/painel/resumo/")
         dados = response.data
         self.assertEqual(dados["fonte"], "banco")
@@ -237,6 +243,8 @@ class PainelAPITestCase(TestCase):
         self._aluno("Célia Prado", "C1", "Engenharia de Software", [(self.turma_a, "2026/1", 5.5, 80.0)])
         self._aluno("Davi Nunes", "D1", "Engenharia de Software", [])
 
+        self.assertEqual(self.client.get("/api/painel/alunos/").status_code, status.HTTP_401_UNAUTHORIZED)
+        self.client.force_authenticate(self.equipe)
         dados = self.client.get("/api/painel/alunos/").data
         self.assertEqual(dados["contagens"], {"todos": 4, "critico": 1, "atencao": 1, "regular": 1, "sem_dados": 1})
         self.assertEqual([r["nome"] for r in dados["resultados"]][:2], ["Bruno Reis", "Célia Prado"])
@@ -257,6 +265,7 @@ class PainelAPITestCase(TestCase):
     def test_notas_nulas_nao_quebram_indicadores_e_risco(self):
         est = self._aluno("Eva Matos", "E1", "Inteligência Artificial", [
             (self.turma_a, "2026/1", None, None), (self.turma_b, "2026/2", 7.0, 90.0)])
+        self.client.force_authenticate(self.equipe)
         self.assertEqual(self.client.get("/api/indicadores/").status_code, status.HTTP_200_OK)
         self.assertEqual(self.client.get("/api/relatorios/").status_code, status.HTTP_200_OK)
         risco = self.client.get(f"/api/risco/{est.id}/").data
@@ -279,7 +288,7 @@ class PainelAPITestCase(TestCase):
         """Fluxo "Excluir aluno": apaga o estudante e seus registros acadêmicos."""
         est = self._aluno("Fábio Lins", "F1", "Inteligência Artificial", [(self.turma_a, "2026/1", 7.0, 90.0)])
         self.assertEqual(self.client.delete(f"/api/estudantes/{est.id}/").status_code, status.HTTP_401_UNAUTHORIZED)
-        user = User.objects.create_user(username="coord2", password="senha_segura_123")
+        user = User.objects.create_superuser(username="coord2", email="coord2@simpa.local", password="senha_segura_123")
         self.client.force_authenticate(user=user)
         response = self.client.delete(f"/api/estudantes/{est.id}/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -309,6 +318,7 @@ class IntervencoesAPITestCase(TestCase):
     def test_analise_usa_textos_do_prototipo(self):
         a = self._aluno("Daniel Costa", "D1", 3.2, 90.0)
         b = self._aluno("Elena Martins", "E1", 8.0, 95.0)
+        self.client.force_authenticate(User.objects.create_user(username="coord_int", password="senha_segura_123", is_staff=True))
         r = self.client.get("/api/painel/alunos/?por_pagina=0")
         por_id = {x["id"]: x for x in r.data["resultados"]}
         self.assertEqual(por_id[a.id]["analise"], {"texto": "Média geral crítica: 3.2", "gravidade": "critico"})
@@ -324,7 +334,7 @@ class IntervencoesAPITestCase(TestCase):
     def test_arrastar_registrar_e_encerrar(self):
         a = self._aluno("Bruno Lima", "B1", 4.2, 70.0)
         b = self._aluno("Gabriela Nunes", "G1", 5.8, 88.0)
-        self.client.force_authenticate(User.objects.create_user(username="coord", password="senha_segura_123"))
+        self.client.force_authenticate(User.objects.create_user(username="coord", password="senha_segura_123", is_staff=True))
 
         # Arrastar: entra como "Não registrada"
         r = self.client.post("/api/painel/intervencoes/", {"alunos": [a.id]}, format="json")
@@ -370,7 +380,7 @@ class IntervencoesAPITestCase(TestCase):
         a = self._aluno("Bruno Lima", "B1", 4.2, 70.0)
         b = self._aluno("Gabriela Nunes", "G1", 5.8, 88.0)
         self.assertEqual(self.client.post("/api/painel/intervencoes/encerrar/", {"alunos": [a.id]}, format="json").status_code, 401)
-        self.client.force_authenticate(User.objects.create_user(username="coord3", password="senha_segura_123"))
+        self.client.force_authenticate(User.objects.create_user(username="coord3", password="senha_segura_123", is_staff=True))
         self.client.post("/api/painel/intervencoes/", {"alunos": [a.id, b.id]}, format="json")
         r = self.client.post("/api/painel/intervencoes/encerrar/", {"alunos": [a.id, b.id]}, format="json")
         self.assertEqual(r.status_code, status.HTTP_200_OK)

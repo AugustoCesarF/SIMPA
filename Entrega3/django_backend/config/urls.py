@@ -4,7 +4,9 @@ from rest_framework.authtoken.views import obtain_auth_token
 from config import acesso
 from config.auth_views import LoginTokenView, LogoutTokenView, MeView
 from registros.views import (
+    api_health,
     api_indicadores,
+    api_meu_desempenho,
     api_painel_alunos,
     api_painel_intervencoes,
     api_painel_intervencao_encerrar,
@@ -26,7 +28,8 @@ urlpatterns = [
     path("senha/nova/<uidb64>/<token>/", acesso.senha_nova, name="senha_nova"),
     path("senha/alterada/", acesso.senha_alterada, name="senha_alterada"),
 
-    # RF08 — Autenticação por token
+    # RF08 — Autenticação por token e monitoramento
+    path("api/health/", api_health, name="api_health"),
     path("api/auth/token/", LoginTokenView.as_view(), name="auth_token_login"),
     path("api/auth/login/", LoginTokenView.as_view(), name="auth_login"),
     path("api/auth/logout/", LogoutTokenView.as_view(), name="auth_logout"),
@@ -62,6 +65,7 @@ urlpatterns = [
     # Painel — telas Dashboard e Alunos (protótipo do Figma)
     path("api/painel/resumo/", api_painel_resumo, name="api_painel_resumo"),
     path("api/painel/alunos/", api_painel_alunos, name="api_painel_alunos"),
+    path("api/meu-desempenho/", api_meu_desempenho, name="api_meu_desempenho"),
     path("api/painel/intervencoes/", api_painel_intervencoes, name="api_painel_intervencoes"),
     path("api/painel/intervencoes/encerrar/", api_painel_intervencoes_encerrar, name="api_painel_intervencoes_encerrar"),
     path("api/painel/intervencoes/<int:aluno_id>/", api_painel_intervencao_encerrar, name="api_painel_intervencao_encerrar"),

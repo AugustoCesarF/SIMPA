@@ -1,9 +1,9 @@
 # SIMPA - Sistema Inteligente de Monitoramento e Predição Acadêmica
 
-![Status](https://img.shields.io/badge/Status-Entrega%202%20(Em%20Produção)-blue)
-![Python](https://img.shields.io/badge/Python-3.14-blue)
+![Status](https://img.shields.io/badge/Status-Entrega%203%20(Consolidada)-brightgreen)
+![Python](https://img.shields.io/badge/Python-3.12%2B-blue)
 ![Backend](https://img.shields.io/badge/Backend-Django%205.2-green)
-![Frontend](https://img.shields.io/badge/Frontend-HTML%2FCSS%2FJS-orange)
+![Frontend](https://img.shields.io/badge/Frontend-HTML%2FCSS%2FJS%20Dark%20HUD-orange)
 
 Projeto Integrador focado no combate à evasão no ensino superior através de métricas, indicadores e Inteligência Artificial.
 
@@ -52,13 +52,17 @@ Depois de baixar uma versão nova do código, rode também `pip install -r requi
 
 No Windows, o atalho é dar dois cliques em **`SIMPA\INICIAR.bat`**: ele usa a `.venv`, aplica as migrações e abre o painel. (O `INICIAR_SIMPA.bat` da raiz abre a versão antiga da `Entrega2`.)
 
-### Interface (protótipo do Figma — Dashboard, Alunos, Intervenções e Mapa)
+### Interface Unificada (Dark HUD — Controle por Perfil RBAC)
 Com o servidor rodando, acesse [http://127.0.0.1:8000/](http://127.0.0.1:8000/):
-* `#dashboard` — indicadores (média geral, frequência média, desvio-padrão, alunos sob risco crítico) e os gráficos de distribuição, proporção, histograma e correlação.
-* `#alunos` — seus alunos com filtros por status (Crítico, Atenção, Regular), busca, ordenação, lista com rolagem, exportação, cadastro e edição de alunos.
-* `#intervencoes` — quadros **Seus alunos** (com o principal alerta de cada um) e **Em intervenção**. Arraste uma linha (ou as linhas marcadas) de um quadro para o outro para colocar o aluno sob intervenção ou encerrá-la; em **Nova intervenção**, registre o tipo, o responsável e o prazo dos alunos que estão em intervenção.
-* `#social` (item **Social** no trilho) — comunidades por curso: publicações com texto, link e enquete, curtidas, comentários e lista de membros. Publicar, curtir, votar e comentar exigem login; criar comunidades é para a equipe (staff).
-* `#atlas` (item **Atlas** no trilho) — o agente do SIMPA: conversa em linguagem natural sobre alunos ("Como posso intervir no aluno …?"), indicadores de um curso, alunos em risco e locais do campus (a resposta traz um cartão com o mapa 3D e "Como chegar"). O Atlas também propõe intervenções, que só são registradas quando você clica em **Confirmar**, e mostra os gráficos do Dashboard na própria conversa (distribuição, média × frequência, proporção e comparação entre cursos). O Atlas não mexe nas telas por você: ele responde na conversa. Enquanto ele escreve, o botão de enviar vira **Parar** (ou aperte Esc) e a resposta fica salva até onde chegou. Passe o mouse sobre uma pergunta já enviada para copiá-la ou **editá-la**: o Atlas responde de novo à nova versão, e o que vinha depois dela na conversa é substituído. As conversas ficam em "SUAS CONVERSAS"; cada resposta pode ser copiada ou refeita.
+* `#meu-painel` (**visão do Aluno**) — exibe apenas os dados do próprio estudante conectado: média geral, frequência, pontuação/nível de risco, histórico por disciplina, recomendações, turmas matriculadas e avisos recebidos (`/api/meu-desempenho/`).
+* `#dashboard` (**Professor e Administrador**) — indicadores acadêmicos em tempo real (média geral, frequência média, desvio-padrão, alunos sob risco crítico) e gráficos de distribuição por status, proporção e histograma de médias.
+* `#alunos` (**Professor e Administrador**) — lista paginada de estudantes com filtros por status (Crítico, Atenção, Regular), busca, ordenação, exportação, cadastro/edição de alunos, análise detalhada de risco e envio de aviso via WhatsApp (`Excluir aluno` é restrito a administradores).
+* `#intervencoes` (**Professor e Administrador**) — quadros **Seus alunos** (com o principal alerta de cada estudante) e **Em intervenção** com movimentação entre quadros, registro de responsável/tipo/prazo e acionamento rápido de aviso WhatsApp.
+* `#turmas` (**Todos os perfis; edição restrita à equipe**) — gestão de turmas e locais de aula (`LocalAula`), matrículas, horários, links de grupo WhatsApp e integração direta *"Ver no mapa"* com o campus 3D.
+* `#avisos` (**Professor e Administrador**) — central de notificações WhatsApp com auditoria (`LogNotificacaoWhatsApp`), acionamento oficial/link direto (`api.whatsapp.com/send`) e links de convite de turmas em conformidade com a política da Meta.
+* `#social` (**Social → Explorar, Dúvidas e Comunidades**) — comunidades por curso com publicações/enquetes/comentários e o **Fórum de Dúvidas** aluno-professor com filtros e marcação de tópicos resolvidos.
+* `#atlas` (item **Atlas** no trilho) — o agente do SIMPA: conversa em linguagem natural sobre alunos ("Como posso intervir no aluno …?"), indicadores de um curso, alunos em risco e locais do campus (a resposta traz um cartão com o mapa 3D e "Como chegar"). O Atlas também propõe intervenções, que só são registradas quando você clica em **Confirmar**, e mostra gráficos da análise na própria conversa. O Atlas não mexe nas telas por você: ele responde na conversa. Enquanto ele escreve, o botão de enviar vira **Parar** (ou aperte Esc) e a resposta fica salva até onde chegou. Passe o mouse sobre uma pergunta já enviada para copiá-la ou **editá-la**: o Atlas responde de novo à nova versão, e o que vinha depois dela na conversa é substituído. As conversas ficam em "SUAS CONVERSAS"; cada resposta pode ser copiada ou refeita.
+* **Menu do perfil e Meu perfil** — edição de perfil/avatar (`/api/perfil/`), saída segura (`POST /sair/`) e acesso administrativo (`/admin/` exclusivo para superusuários).
 * **Pergunte ao Atlas na análise de risco** — na janela "Análise de risco" de um aluno, selecione o texto de um motivo (ou clique nele) e escolha **Pergunte ao Atlas**: a recomendação aparece ali mesmo, abaixo dos motivos. **Continuar no Atlas** abre a conversa completa. A pesquisa do cabeçalho também aceita perguntas: termine com "?" e aperte Enter.
 * `/login/` — tela de login do protótipo: entra com e-mail (ou nome de usuário) e senha, para a equipe e para os alunos. "Lembre-se de mim" mantém a sessão depois de fechar o navegador; "Esqueceu a sua senha?" envia um link por e-mail para criar uma nova senha (sem servidor de e-mail configurado, o link aparece no terminal do `runserver`). Não há login com Google. Depois de 8 tentativas erradas seguidas, o login fica bloqueado por 15 minutos. "Sair" fica no menu do perfil.
 * `#mapa` (item **Mapa** no trilho, ao lado de Início, Social e Atlas) — mapa 3D do campus Anápolis da UniEVANGÉLICA (Mapbox GL JS) em tela cheia, com os blocos e pontos do Guia Acadêmico. O painel flutuante tem busca por bloco, curso ou serviço e os filtros Todos, Cursos, Blocos e Serviços; o detalhe do bloco mostra o que há nele e os botões "Como chegar" e "Ver no mapa". "Como chegar" abre a navegação a pé: em **Saindo de** e **Indo para**, escolha a minha localização (em tempo real, passo a passo, com horário de chegada), um bloco, um ponto de referência ou um serviço do campus (Biblioteca, Secretaria…). Entre dois lugares do campus, a rota não precisa de GPS e mostra o tempo, a distância e todos os passos. À direita ficam Camadas (satélite), Centralizar (minha localização), 3D, zoom e bússola (clique: norte; dois cliques: campus inteiro). Usuários da equipe (staff) podem corrigir a posição dos blocos no botão de ajustar pontos.
@@ -77,8 +81,14 @@ cd SIMPA/django_backend
 python manage.py test
 ```
 
-### Documentação e Diagramas UML
-* Modelagem de Casos de Uso e Classes: [`SIMPA/docs/Modelagem_UML.md`](./docs/Modelagem_UML.md)
+### Segurança, Logs e Documentação Técnica (Entrega 3)
+* **RBAC e APIs protegidas:** `IsEquipe`, `IsEquipeOuLeitura` (`config/permissions.py`), separação de privilégios entre **Aluno**, **Professor** e **Administrador**, além de Token Auth (`/api/auth/token/`), bloqueio contra brute-force no `/login/` e rate limiting (`120/min` anônimo, `600/min` autenticado).
+* **Monitoramento e Logs:** `RequestLogMiddleware` (`config/middleware.py`) registrando requisições (`simpa.requests`) e eventos de acesso/bloqueio (`simpa.seguranca`) no console e em `SIMPA/django_backend/logs/simpa.log`, além de endpoint `/api/health/`.
+* **Documentação Técnica e Entrega Final:**
+  * [`SIMPA/docs/ARQUITETURA_E_SEGURANCA.md`](./docs/ARQUITETURA_E_SEGURANCA.md)
+  * [`SIMPA/docs/RELATORIO_FINAL_ENTREGA3.md`](./docs/RELATORIO_FINAL_ENTREGA3.md)
+  * [`SIMPA/docs/APRESENTACAO_FINAL.md`](./docs/APRESENTACAO_FINAL.md)
+  * [`SIMPA/docs/Modelagem_UML.md`](./docs/Modelagem_UML.md)
 
 ### Protótipo Rápido (Flask)
 ```bash

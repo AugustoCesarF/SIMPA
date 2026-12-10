@@ -4,6 +4,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
+from config.permissions import IsEquipe
+
 from .models import PerfilUsuario, TopicoDuvida, RespostaDuvida, LogNotificacaoWhatsApp
 from .serializers import (
     PerfilUsuarioSerializer,
@@ -114,14 +116,21 @@ class RespostaDuvidaViewSet(viewsets.ModelViewSet):
 class WhatsAppNotificacaoView(APIView):
     """
     IE03 — Envio oficial de Notificação via WhatsApp e Auditoria de Grupos.
+    Restrito a professores/equipe e administradores (RBAC).
     """
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsEquipe]
 
     def get(self, request):
         """Retorna o status da integração e os logs recentes de notificação."""
         service = WhatsAppService()
-        logs = LogNotificacaoWhatsApp.objects.all()[:20]
+        logs = LogNotificacaoWhatsApp.objects.all()[:30]
         serializer = LogNotificacaoWhatsAppSerializer(logs, many=True)
+        turmas_whatsapp = list(
+            Turma.objects.filter(ativa=True)
+            .exclude(link_grupo_whatsapp="")
+            .values("id", "codigo", "nome", "curso", "horario", "dia_semana", "link_grupo_whatsapp")
+            .order_by("nome")[:50]
+        )
 
         return Response(
             {
@@ -137,6 +146,7 @@ class WhatsAppNotificacaoView(APIView):
                 ),
                 "total_notificacoes_registradas": LogNotificacaoWhatsApp.objects.count(),
                 "logs_recentes": serializer.data,
+                "turmas_whatsapp": turmas_whatsapp,
             },
             status=status.HTTP_200_OK,
         )
@@ -151,6 +161,8 @@ class WhatsAppNotificacaoView(APIView):
         turma_id = request.data.get("turma_id")
         motivo_risco = request.data.get("motivo_risco", "")
         recomendacao = request.data.get("recomendacao", "")
+        mensagem_personalizada = str(request.data.get("mensagem") or "").strip()
+        tipo_notificacao = str(request.data.get("tipo_notificacao") or "ALERTA_RISCO").strip()
 
         aluno = None
         if aluno_id:
@@ -176,6 +188,8 @@ class WhatsAppNotificacaoView(APIView):
             turma=turma,
             motivo_risco=motivo_risco,
             recomendacao=recomendacao,
+            mensagem_personalizada=mensagem_personalizada,
+            tipo_notificacao=tipo_notificacao,
         )
 
         return Response(resultado, status=status.HTTP_200_OK if resultado.get("sucesso") else status.HTTP_502_BAD_GATEWAY)

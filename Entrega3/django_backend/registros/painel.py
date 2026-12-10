@@ -150,6 +150,7 @@ def _alunos_do_banco():
             "nome": est.nome,
             "matricula": est.matricula,
             "email": est.email,
+            "telefone": getattr(est, "telefone", "") or "",
             "curso": est.curso or "Sem curso",
             "registros": [
                 {
@@ -184,6 +185,7 @@ def _alunos_demo():
             "nome": a["nome"],
             "matricula": a["ra"],
             "email": a["email"],
+            "telefone": a.get("telefone", ""),
             "curso": a.get("curso", "Sem curso"),
             "registros": registros,
         })
@@ -224,6 +226,7 @@ def resumir_aluno(aluno, registros=None):
         "nome": aluno["nome"],
         "matricula": aluno["matricula"],
         "email": aluno["email"],
+        "telefone": aluno.get("telefone", ""),
         "curso": aluno["curso"],
         "media": round(media, 1) if media is not None else None,
         "frequencia": round(frequencia, 1) if frequencia is not None else None,

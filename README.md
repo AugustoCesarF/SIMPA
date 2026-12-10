@@ -22,7 +22,7 @@
 | [↳ Apresentação Final](./SIMPA/docs/APRESENTACAO_FINAL.md) | 🎤 **Roteiro de Apresentação Final** — Demo nos 3 perfis, arquitetura, análises, desafios e evoluções | 🟢 Pronto |
 | [**Entrega2/**](./Entrega2/) | 📦 **Snapshot Histórico da Entrega 2** — Backend Django 5.2, Motor de Risco e Slide Deck anterior | ✅ Concluída |
 | [**Entrega1/**](./Entrega1/) | 📦 Snapshot congelado da Entrega 1 (Flask + Protótipo) | ✅ Concluída |
-| [**Entrega3/**](./Entrega3/) | 📦 Espelho histórico da estrutura anterior da Entrega 3 (código principal atualizado reside em `SIMPA/`) | ✅ Arquivada |
+| [**Entrega3/**](./Entrega3/) | 🚀 **Entrega 3 (Espelho Completo de `SIMPA/`)** — Mesmo código final, RBAC, Logs, docs e apresentações | 🟢 **Finalizada** |
 | [**_recursos/**](./_recursos/) | 📚 Dataset real, guia didático e materiais de apoio | 📁 Recursos |
 
 ---

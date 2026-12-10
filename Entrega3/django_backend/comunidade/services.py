@@ -56,24 +56,28 @@ class WhatsAppService:
         turma=None,
         motivo_risco: str = "",
         recomendacao: str = "",
+        mensagem_personalizada: str = "",
+        tipo_notificacao: str = "ALERTA_RISCO",
     ) -> dict:
         """
-        Envia (ou registra conforme credenciais disponíveis) a notificação de apoio/risco acadêmico.
+        Envia (ou registra conforme credenciais disponíveis) a notificação de apoio/risco acadêmico
+        ou aviso personalizado pelo acompanhamento SIMPA.
         """
         tel_limpo = self.sanitizar_telefone(destinatario_telefone)
-        mensagem = (
+        msg_custom = str(mensagem_personalizada or "").strip()
+        mensagem = msg_custom or (
             f"Olá, {destinatario_nome}! Aqui é do acompanhamento acadêmico SIMPA da UniEVANGÉLICA. "
             f"Identificamos um ponto de atenção no seu semestre: {motivo_risco or 'Desempenho acadêmico'}. "
             f"Recomendação: {recomendacao or 'Procure a tutoria ou o plantão de monitoria para agendar apoio individualizado.'}"
         )
 
-        template_nome = "simpa_alerta_academico"
+        template_nome = "simpa_aviso_academico" if msg_custom else "simpa_alerta_academico"
         log = LogNotificacaoWhatsApp(
             destinatario_nome=destinatario_nome,
             destinatario_telefone=tel_limpo,
             estudante=aluno,
             turma=turma,
-            tipo_notificacao="ALERTA_RISCO",
+            tipo_notificacao=(tipo_notificacao or "ALERTA_RISCO")[:60],
             mensagem=mensagem,
             template_utilizado=template_nome,
         )
@@ -140,6 +144,7 @@ class WhatsAppService:
                 "status": "ENVIADO",
                 "meta_message_id": meta_id,
                 "log_id": log.id,
+                "link_acionamento_direto": link_direto,
             }
 
         except Exception as e:
@@ -151,4 +156,5 @@ class WhatsAppService:
                 "status": "ERRO_API",
                 "erro": str(e),
                 "log_id": log.id,
+                "link_acionamento_direto": link_direto,
             }

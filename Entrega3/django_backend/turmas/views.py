@@ -1,6 +1,7 @@
 from rest_framework import viewsets, filters, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from config.permissions import IsEquipeOuLeitura
 from .models import Turma, LocalAula
 from .serializers import TurmaSerializer, LocalAulaSerializer, EstudanteSimplesSerializer
 from estudantes.models import Estudante
@@ -12,6 +13,7 @@ class LocalAulaViewSet(viewsets.ModelViewSet):
     """
     queryset = LocalAula.objects.all().order_by("campus", "bloco", "sala")
     serializer_class = LocalAulaSerializer
+    permission_classes = [IsEquipeOuLeitura]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ["campus", "bloco", "sala", "cidade", "tipo_espaco"]
     ordering_fields = ["bloco", "sala", "capacidade"]
@@ -20,6 +22,7 @@ class LocalAulaViewSet(viewsets.ModelViewSet):
 class TurmaViewSet(viewsets.ModelViewSet):
     queryset = Turma.objects.all().select_related("local_aula").prefetch_related("estudantes").order_by("nome")
     serializer_class = TurmaSerializer
+    permission_classes = [IsEquipeOuLeitura]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ["nome", "codigo", "curso", "professor", "periodo", "local_aula__sala", "local_aula__bloco"]
     ordering_fields = ["nome", "codigo", "criada_em"]

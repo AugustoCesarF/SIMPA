@@ -178,16 +178,21 @@
     // ------------------------------------------------------------------
     // Módulos do trilho: Início (Dashboard, Alunos e Intervenções no painel lateral),
     // Social (comunidades) e Mapa. O endereço pode trazer detalhes: #social/<comunidade>/<publicação>.
-    const SECOES = ["dashboard", "alunos", "intervencoes", "social", "explorar", "atlas", "mapa"];
-    const SECOES_INICIO = ["dashboard", "alunos", "intervencoes"];
-    let ultimaSecaoInicio = "dashboard";
+    const USUARIO = window.SIMPA_USUARIO || { eh_admin: true, eh_professor: false, eh_equipe: true, eh_aluno: false };
+    const SECAO_PADRAO = USUARIO.eh_aluno ? "meu-painel" : "dashboard";
+    const SECOES = ["meu-painel", "dashboard", "alunos", "intervencoes", "turmas", "avisos", "social", "explorar", "duvidas", "atlas", "mapa"];
+    const SECOES_INICIO = USUARIO.eh_aluno ? ["meu-painel", "turmas"] : ["dashboard", "alunos", "intervencoes", "turmas", "avisos"];
+    let ultimaSecaoInicio = SECAO_PADRAO;
     function irPara(endereco) {
         const [inicio, ...detalhes] = String(endereco || "").split("/");
         let secao = inicio;
         if (secao === "gps") secao = "mapa";  // endereço antigo
-        if (!SECOES.includes(secao)) secao = "dashboard";
+        if (!SECOES.includes(secao)) secao = SECAO_PADRAO;
+        if (USUARIO.eh_aluno && ["dashboard", "alunos", "intervencoes", "avisos"].includes(secao)) {
+            secao = "meu-painel";
+        }
         estado.secao = secao;
-        const modulo = ["mapa", "atlas"].includes(secao) ? secao : ["social", "explorar"].includes(secao) ? "social" : "inicio";
+        const modulo = ["mapa", "atlas"].includes(secao) ? secao : ["social", "explorar", "duvidas"].includes(secao) ? "social" : "inicio";
         if (modulo === "inicio") ultimaSecaoInicio = secao;
         $$(".trilho-item[data-modulo]").forEach(item => {
             const ativo = item.dataset.modulo === modulo;
@@ -205,21 +210,22 @@
             if (visivel && s.hidden) animar(s, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
             s.hidden = !visivel;
         });
-        $$('.painel-nav[data-nav="inicio"] a').forEach(a => {
+        $$('.painel-nav[data-nav="inicio"] a, .painel-nav[data-nav="social"] a[data-secao]').forEach(a => {
             const ativo = a.dataset.secao === secao;
             a.classList.toggle("ativo", ativo);
             a.toggleAttribute("aria-current", ativo);
             const img = $("img", a);
-            if (img.dataset.icone) img.src = ativo ? img.dataset.iconeAtivo : img.dataset.icone;
+            if (img && img.dataset.icone) img.src = ativo ? img.dataset.iconeAtivo : img.dataset.icone;
         });
-        document.title = `SIMPA — ${{ dashboard: "Dashboard", alunos: "Alunos", intervencoes: "Intervenções", social: "Comunidades", explorar: "Explorar comunidades", atlas: "Atlas", mapa: "Mapa do campus" }[secao]}`;
-        if (secao === "dashboard") desenharGraficos(true);
-        if (secao === "alunos" && !estado.lista) carregarAlunos();
-        if (secao === "intervencoes") carregarIntervencoes();
+        document.title = `SIMPA — ${{"meu-painel": "Meu desempenho", dashboard: "Dashboard", alunos: "Alunos", intervencoes: "Intervenções", turmas: "Turmas e locais", avisos: "Avisos WhatsApp", social: "Comunidades", explorar: "Explorar comunidades", duvidas: "Dúvidas", atlas: "Atlas", mapa: "Mapa do campus" }[secao]}`;
+        if (secao === "dashboard" && USUARIO.eh_equipe) desenharGraficos(true);
+        if (secao === "alunos" && USUARIO.eh_equipe && !estado.lista) carregarAlunos();
+        if (secao === "intervencoes" && USUARIO.eh_equipe) carregarIntervencoes();
         if (secao === "mapa" && window.SIMPA_GPS) window.SIMPA_GPS.abrir();
         if (secao === "social" && window.SIMPA_SOCIAL) window.SIMPA_SOCIAL.abrir(detalhes);
         if (secao === "explorar" && window.SIMPA_SOCIAL) window.SIMPA_SOCIAL.explorar();
         if (secao === "atlas" && window.SIMPA_ATLAS) window.SIMPA_ATLAS.abrir(detalhes);
+        if (window.SIMPA_EXTRAS) window.SIMPA_EXTRAS.abrir(secao, detalhes);
     }
     window.addEventListener("hashchange", () => irPara(location.hash.slice(1)));
     // "Início" no trilho volta para a última tela aberta do Início
@@ -501,7 +507,7 @@
         const series = seriesCursos(estado.resumo.alunos);
         renderizarLegendas(series);
         const graficos = { distribuicao: () => graficoDistribuicao(series), proporcao: graficoProporcao,
-            histograma: () => graficoHistograma(series), correlacao: () => graficoCorrelacao(series) };
+            histograma: () => graficoHistograma(series) };
         for (const [nome, desenhar] of Object.entries(graficos)) {
             animarGrafico = animarEntrada && (!somente || somente === nome);
             desenhar();
@@ -679,39 +685,10 @@
         }
     }
 
-    // Correlação: dispersão de uma métrica contra outra, um ponto por aluno.
-    function graficoCorrelacao(series) {
-        const box = $("#graficoCorrelacao");
-        const kx = $("#corrX").value, ky = $("#corrY").value, mx = METRICAS[kx], my = METRICAS[ky];
-        const pontos = series.flatMap(s => s.itens.filter(a => a[kx] !== null && a[ky] !== null).map(a => ({ a, cor: s.cor })));
-        if (!pontos.length) return semDados(box);
-        const yTicks = my.ticks;
-        const { svg, sx, sy } = eixos(box, {
-            xDominio: mx.dominio, xTicks: mx.ticks, xFmt: mx.fmt, xTitulo: mx.rotuloCurto,
-            yTicks: yTicks.map(t => t - my.dominio[0]), yFmt: v => my.fmt(v + my.dominio[0]), yTitulo: my.rotuloCurto,
-        });
-        pontos.forEach(({ a, cor }) => {
-            const cx = sx(a[kx]), cy = sy(a[ky] - my.dominio[0]);
-            const ponto = el("circle", { cx, cy, r: 4, fill: cor, class: "ponto-dispersao" }, svg);
-            if (animarGrafico) {
-                const ordem = (a[kx] - mx.dominio[0]) / (mx.dominio[1] - mx.dominio[0]);
-                animar(ponto, [{ opacity: 0, transform: "scale(0)" }, { opacity: 1, transform: "scale(1)" }],
-                    { duration: M.DUR.lento, delay: 80 + ordem * 520, easing: "cubic-bezier(0.34, 1.56, 0.64, 1)" });
-            }
-            const alvo = el("circle", { cx, cy, r: 9, fill: "transparent", style: "cursor:pointer" }, svg);
-            alvo.addEventListener("mousemove", ev => {
-                ponto.style.r = "6px";
-                mostrarDica(`<strong>${esc(a.nome)}</strong>${linhaDica(cor, esc(a.curso))}${mx.rotuloCurto}: ${mx.fmt(a[kx])} · ${my.rotuloCurto}: ${my.fmt(a[ky])}<br>Status: ${esc(a.status)}`, ev.clientX, ev.clientY);
-            });
-            alvo.addEventListener("mouseleave", () => { ponto.style.r = ""; esconderDica(); });
-            alvo.addEventListener("click", () => abrirRisco(a));
-        });
-    }
-
     const GRAFICO_DO_SELETOR = { "#distX": "distribuicao", "#distY": "distribuicao", "#proporcaoDados": "proporcao",
-        "#histX": "histograma", "#histY": "histograma", "#corrX": "correlacao", "#corrY": "correlacao" };
+        "#histX": "histograma", "#histY": "histograma" };
     Object.entries(GRAFICO_DO_SELETOR).forEach(([s, nome]) =>
-        $(s).addEventListener("change", () => desenharGraficos(true, nome)));
+        $(s) && $(s).addEventListener("change", () => desenharGraficos(true, nome)));
     let redimensionar;
     window.addEventListener("resize", () => { clearTimeout(redimensionar); redimensionar = setTimeout(() => desenharGraficos(false), 120); });
 
@@ -1017,11 +994,15 @@
         const botao = e.target.closest("[data-acoes]");
         if (!botao) return;
         const aluno = acharAluno(botao.dataset.acoes);
-        abrirMenuLinha(botao, [
+        const opcoes = [
             { rotulo: "Ver análise de risco", executar: () => abrirRisco(aluno) },
+            { rotulo: "Enviar aviso no WhatsApp", executar: () => window.SIMPA_EXTRAS?.abrirWhatsapp(aluno) },
             { rotulo: "Editar aluno", executar: () => abrirFormularioAluno(aluno) },
-            { rotulo: "Excluir aluno", executar: () => abrirExclusao(aluno) },
-        ]);
+        ];
+        if (USUARIO.eh_admin) {
+            opcoes.push({ rotulo: "Excluir aluno", executar: () => abrirExclusao(aluno) });
+        }
+        abrirMenuLinha(botao, opcoes);
     });
     const acharAluno = id => estado.lista.resultados.find(a => a.id === Number(id));
 
@@ -1034,9 +1015,11 @@
         atrasoBusca = setTimeout(() => {
             // Na tela GPS, a pesquisa do cabeçalho busca blocos, cursos e serviços do campus.
             if (["social", "explorar"].includes(estado.secao) && window.SIMPA_SOCIAL) { window.SIMPA_SOCIAL.buscar(e.target.value.trim()); return; }
+            if (["turmas", "avisos", "duvidas"].includes(estado.secao) && window.SIMPA_EXTRAS) { window.SIMPA_EXTRAS.buscar(e.target.value.trim()); return; }
             if (estado.secao === "mapa" && window.SIMPA_GPS) { window.SIMPA_GPS.buscar(e.target.value.trim()); return; }
             // Pergunta para o Atlas: espera o Enter em vez de filtrar alunos
             if (PERGUNTA.test(e.target.value.trim()) && !["alunos", "intervencoes"].includes(estado.secao)) return;
+            if (USUARIO.eh_aluno) return;
             estado.busca = e.target.value.trim();
             // Em Intervenções a pesquisa filtra os dois quadros; nas demais telas, leva para Alunos.
             if (estado.busca && !["alunos", "intervencoes"].includes(estado.secao)) location.hash = "alunos";
@@ -1053,12 +1036,12 @@
             e.preventDefault();
             clearTimeout(atrasoBusca);
             e.target.value = "";
-            if (estado.busca) { estado.busca = ""; carregarAlunos(); if (intervencoesCarregadas) carregarIntervencoes(); }
+            if (estado.busca) { estado.busca = ""; if (USUARIO.eh_equipe) { carregarAlunos(); if (intervencoesCarregadas) carregarIntervencoes(); } }
             location.hash = "atlas";
             window.SIMPA_ATLAS.perguntar(texto);
             return;
         }
-        if (!["alunos", "intervencoes", "social", "mapa"].includes(estado.secao)) location.hash = "alunos";
+        if (USUARIO.eh_equipe && !["alunos", "intervencoes", "turmas", "avisos", "duvidas", "social", "mapa"].includes(estado.secao)) location.hash = "alunos";
     });
 
     // ------------------------------------------------------------------
@@ -1075,8 +1058,6 @@
                 return `Analise a proporção de alunos por ${$("#proporcaoDados").value === "curso" ? "curso" : "nível de risco"}${curso}. Quais grupos pedem mais atenção?`;
             case "histograma":
                 return `Analise o histograma de ${minus(rotuloSelecao("histX"))} dos alunos${curso}: onde eles se concentram e quais faixas preocupam?`;
-            case "correlacao":
-                return `Analise a correlação entre ${minus(rotuloSelecao("corrX"))} e ${minus(rotuloSelecao("corrY"))} dos alunos${curso}. O que ela sugere para as intervenções?`;
         }
         return "";
     }
@@ -1099,7 +1080,12 @@
     $("#sincronizar").addEventListener("click", async e => {
         const b = e.currentTarget;
         b.classList.add("girando");
-        await Promise.all([carregarResumo(), carregarAlunos(), intervencoesCarregadas ? carregarIntervencoes() : null]);
+        await Promise.all([
+            USUARIO.eh_equipe ? carregarResumo() : null,
+            USUARIO.eh_equipe ? carregarAlunos() : null,
+            USUARIO.eh_equipe && intervencoesCarregadas ? carregarIntervencoes() : null,
+            window.SIMPA_EXTRAS ? window.SIMPA_EXTRAS.atualizar() : null,
+        ]);
         b.classList.remove("girando");
         toast("Dados sincronizados.", "sucesso");
     });
@@ -1147,12 +1133,16 @@
         lista.innerHTML = `<li class="neutro"><span>Calculando análise de risco…</span></li>`;
         encerrarAtlasNoRisco();
         riscoAtlas.aluno = aluno;
+        riscoAtlas.motivos = [];
+        riscoAtlas.recomendacoes = [];
         $("#riscoDica").hidden = true;
         abrirModal("#modalRisco");
         try {
             const r = await api(`/api/risco/${aluno.id}/`);
             if (id !== requisicaoRisco) return;
             const alertas = r.alertas || (r.motivos || []).map(texto => ({ texto, gravidade: "atencao" }));
+            riscoAtlas.motivos = r.motivos || alertas.map(a => a.texto);
+            riscoAtlas.recomendacoes = r.recomendacoes || [];
             lista.innerHTML = alertas.length
                 ? alertas.map(a => `<li class="${esc(a.gravidade)}"><span>${esc(a.texto)}</span></li>`).join("")
                 : `<li class="neutro"><span>Sem alertas</span></li>`;
@@ -1162,6 +1152,14 @@
             if (id === requisicaoRisco) lista.innerHTML = `<li class="critico"><span>Não foi possível carregar a análise de risco.</span></li>`;
         }
     }
+    $("#riscoWhatsapp")?.addEventListener("click", () => {
+        if (!riscoAtlas.aluno) return;
+        const aluno = riscoAtlas.aluno;
+        const motivo = (riscoAtlas.motivos || []).join("; ");
+        const rec = (riscoAtlas.recomendacoes || [])[0] || "";
+        fecharModais();
+        window.SIMPA_EXTRAS?.abrirWhatsapp(aluno, { motivo, recomendacao: rec });
+    });
 
     // "Pergunte ao Atlas" na análise de risco: ao selecionar o texto de um motivo, um popover oferece
     // perguntar ao Atlas ou copiar o trecho. A resposta aparece ali mesmo, abaixo dos motivos, e a
@@ -1341,7 +1339,9 @@
             : "Os dados serão registrados no banco de dados.";
         if (aluno) {
             f.nome.value = aluno.nome; f.matricula.value = aluno.matricula;
-            f.email.value = aluno.email || ""; f.curso.value = aluno.curso;
+            f.email.value = aluno.email || "";
+            if (f.telefone) f.telefone.value = aluno.telefone || "";
+            f.curso.value = aluno.curso;
         } else if (estado.curso) {
             f.curso.value = estado.curso;
         }
@@ -1361,6 +1361,7 @@
         for (const [k, v] of Object.entries(corpo)) {
             if (!v) { $(`[data-erro="${k}"]`, f).textContent = "Campo obrigatório."; valido = false; }
         }
+        if (f.telefone) corpo.telefone = f.telefone.value.trim();
         if (corpo.email && !f.email.checkValidity()) { $('[data-erro="email"]', f).textContent = "Informe um e-mail válido."; valido = false; }
         if (!valido) return;
 
@@ -1534,7 +1535,10 @@
             const botao = e.target.closest("[data-acoes]");
             if (!botao) return;
             const aluno = alunoDoQuadro(q, botao.dataset.acoes);
-            const opcoes = [{ rotulo: "Ver análise de risco", executar: () => abrirRisco(aluno) }];
+            const opcoes = [
+                { rotulo: "Ver análise de risco", executar: () => abrirRisco(aluno) },
+                { rotulo: "Enviar aviso no WhatsApp", executar: () => window.SIMPA_EXTRAS?.abrirWhatsapp(aluno) },
+            ];
             if (q === "livres") {
                 opcoes.push({ rotulo: "Colocar em intervenção", executar: () => colocarEmIntervencao(aluno) });
             } else {
@@ -1956,8 +1960,8 @@
         }
     });
 
-    // Utilidades compartilhadas com a tela GPS (gps.js)
-    window.SIMPA_UTIL = { $, $$, esc, toast, api, csrf, animar, cascata, cascataNovos, mostrar, ocultar, semMovimento, trocarIcones, M, entrar: M.entrar, sair: M.sair, trocar: M.trocar,
+    // Utilidades compartilhadas com a tela GPS (gps.js) e Extras (extras.js)
+    window.SIMPA_UTIL = { $, $$, esc, toast, api, csrf, iniciais, animar, cascata, cascataNovos, mostrar, ocultar, semMovimento, trocarIcones, M, entrar: M.entrar, sair: M.sair, trocar: M.trocar,
         abrirMenu, fecharMenu, abrirModal, fecharModais, aprimorarSelecao, estado };
 
     // Gráficos com o mesmo visual do Dashboard (o Atlas desenha os seus cartões com estas peças)
@@ -1969,9 +1973,9 @@
         // "Ver no Dashboard" de um gráfico do Atlas: mesmos eixos e curso do cartão
         focarGrafico(g) {
             const valor = (id, v) => { const s = $(id); if (s && v && [...s.options].some(o => o.value === v)) { s.value = v; s.sincronizar && s.sincronizar(); } };
-            const nome = { distribuicao: "distribuicao", comparacao: "distribuicao", dispersao: "correlacao", proporcao: "proporcao" }[g.grafico];
+            const nome = { distribuicao: "distribuicao", comparacao: "distribuicao", proporcao: "proporcao" }[g.grafico];
+            if (!nome) return;
             if (nome === "distribuicao") valor("#distX", g.metrica);
-            if (nome === "correlacao") { valor("#corrX", "media"); valor("#corrY", "frequencia"); }
             if (nome === "proporcao") valor("#proporcaoDados", g.agrupar);
             if ((g.curso || "") !== estado.curso && g.grafico !== "comparacao") definirCurso(g.curso || "");
             location.hash = "dashboard";
@@ -1988,7 +1992,9 @@
     // Inicialização
     // ------------------------------------------------------------------
     try { if (localStorage.getItem("simpa.painelRecolhido") === "1") alternarPainel(true); } catch (_) { /* indisponível */ }
-    irPara(location.hash.slice(1) || "dashboard");
-    carregarResumo();
-    if (estado.secao !== "alunos") carregarAlunos();
+    irPara(location.hash.slice(1) || SECAO_PADRAO);
+    if (USUARIO.eh_equipe) {
+        carregarResumo();
+        if (estado.secao !== "alunos") carregarAlunos();
+    }
 })();

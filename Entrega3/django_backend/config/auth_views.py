@@ -96,6 +96,8 @@ class MeView(APIView):
                 "email": user.email,
                 "nome": user.get_full_name() or user.username,
                 "is_staff": user.is_staff,
+                "is_superuser": user.is_superuser,
+                "papel": "Administrador" if user.is_superuser else "Professor" if user.is_staff else "Aluno",
             },
             status=status.HTTP_200_OK,
         )
