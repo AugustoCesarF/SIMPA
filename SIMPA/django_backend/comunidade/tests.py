@@ -1,4 +1,7 @@
-from django.test import TestCase
+import shutil
+import tempfile
+
+from django.test import TestCase, override_settings
 from django.contrib.auth.models import User
 from rest_framework.test import APIClient
 from rest_framework import status
@@ -260,12 +263,187 @@ class ExtrasFuncionalidadesTestCase(TestCase):
         self.assertContains(resp_prof, 'id="novaTurma"')
         self.assertContains(resp_prof, 'id="riscoWhatsapp"')
         self.assertNotContains(resp_prof, 'id="graficoCorrelacao"')
-        self.assertNotContains(resp_prof, 'Administração do sistema')
+        self.assertNotContains(resp_prof, 'href="/admin/"')
 
         # 3. Visão Administrador (superuser)
         admin_u = User.objects.create_superuser(username="admin_ui", email="adm@simpa.local", password="123")
         web.force_login(admin_u)
         resp_adm = web.get("/")
         self.assertEqual(resp_adm.status_code, 200)
-        self.assertContains(resp_adm, 'Administração do sistema')
+        self.assertContains(resp_adm, 'href="/admin/"')
         self.assertContains(resp_adm, 'simpa/extras.js')
+
+
+class ForumEAvisosDoPrototipoTestCase(TestCase):
+    """Fórum (apoiar, pode_gerenciar, excluir) e Avisos (concluir/pendente) das telas do Figma."""
+
+    def setUp(self):
+        self.aluno = User.objects.create_user(username="ana", password="123", first_name="Ana")
+        self.outro = User.objects.create_user(username="bruno", password="123")
+        self.prof = User.objects.create_user(username="prof", password="123", is_staff=True)
+        self.c_aluno, self.c_outro, self.c_prof = APIClient(), APIClient(), APIClient()
+        self.c_aluno.force_authenticate(self.aluno)
+        self.c_outro.force_authenticate(self.outro)
+        self.c_prof.force_authenticate(self.prof)
+        self.duvida = TopicoDuvida.objects.create(titulo="Dúvida sobre a atividade", conteudo="Quais questões?", autor=self.aluno)
+
+    def test_apoiar_e_retirar_apoio(self):
+        url = f"/api/comunidade/duvidas/{self.duvida.id}/apoiar/"
+        r = self.c_outro.post(url, {}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((r.data["apoiei"], r.data["total_apoios"]), (True, 1))
+        lista = self.c_outro.get("/api/comunidade/duvidas/").data
+        item = (lista["results"] if isinstance(lista, dict) else lista)[0]
+        self.assertTrue(item["apoiei"])
+        self.assertEqual(item["total_apoios"], 1)
+        self.assertFalse(item["pode_gerenciar"])
+        r = self.c_outro.post(url, {}, format="json")
+        self.assertEqual((r.data["apoiei"], r.data["total_apoios"]), (False, 0))
+
+    def test_pode_gerenciar_e_excluir(self):
+        detalhe = f"/api/comunidade/duvidas/{self.duvida.id}/"
+        self.assertTrue(self.c_aluno.get(detalhe).data["pode_gerenciar"])
+        self.assertTrue(self.c_prof.get(detalhe).data["pode_gerenciar"])
+        self.assertEqual(self.c_outro.delete(detalhe).status_code, 403)
+        self.assertEqual(self.c_aluno.delete(detalhe).status_code, 204)
+        self.assertFalse(TopicoDuvida.objects.filter(pk=self.duvida.id).exists())
+
+    def test_aviso_concluido_e_pendente(self):
+        log = LogNotificacaoWhatsApp.objects.create(destinatario_nome="Ana", destinatario_telefone="62999990000", mensagem="Olá!")
+        url = f"/api/comunidade/whatsapp/{log.id}/status/"
+        self.assertEqual(self.c_aluno.post(url, {"concluido": True}, format="json").status_code, 403)
+        r = self.c_prof.post(url, {"concluido": True}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["status_envio"], "CONCLUIDO_MANUAL")
+        r = self.c_prof.post(url, {"concluido": False}, format="json")
+        self.assertEqual(r.data["status_envio"], "PENDENTE_AUTORIZACAO_API")
+        log.status_envio = "ENVIADO"
+        log.save()
+        self.assertEqual(self.c_prof.post(url, {"concluido": False}, format="json").status_code, 400)
+
+    def test_aviso_traz_ra_do_aluno(self):
+        e = Estudante.objects.create(nome="Ana Clara", matricula="2020001", email="ana@x.com", curso="Engenharia Civil")
+        LogNotificacaoWhatsApp.objects.create(destinatario_nome="Ana Clara", destinatario_telefone="62999990000", mensagem="Olá!", estudante=e)
+        log = self.c_prof.get("/api/comunidade/whatsapp/").data["logs_recentes"][0]
+        self.assertEqual((log["estudante_matricula"], log["estudante_curso"]), ("2020001", "Engenharia Civil"))
+
+    def test_menus_do_social_no_painel(self):
+        self.client.force_login(self.prof)
+        r = self.client.get("/dashboard/")
+        html = r.content.decode()
+        painel_social = html[html.index('data-nav="social"'):html.index('data-nav="atlas"')]
+        for item in ('href="#duvidas"', 'href="#turmas"', 'href="#avisos"', "Fórum", "Criar comunidade"):
+            self.assertIn(item, painel_social)
+        # Cartão da comunidade sem banner nem Instagram/WhatsApp; Editar comunidade com "Gerenciar membros"
+        self.assertNotIn('id="comunidadeBanner"', html)
+        self.assertNotIn('id="redeInstagram"', html)
+        self.assertNotIn('name="instagram"', html)
+        self.assertIn('id="gerenciarMembros"', html)
+        self.assertIn('id="buscaGerenciar"', html)
+        self.assertIn('id="modalGerenciarMembros"', html)  # "Ver tudo"
+        # Novo aviso e Nova turma no layout do protótipo
+        aviso = html[html.index('id="modalWhatsapp"'):html.index('id="modalTurma"')]
+        for item in ("Aluno (opcional)", "Curso (opcional)", 'id="waCursoSelect"', ">Telefone<", ">Registrar<", ">Cancelar<"):
+            self.assertIn(item, aviso)
+        self.assertNotIn('id="waTurmaSelect"', aviso)
+        turma = html[html.index('id="modalTurma"'):html.index('id="modalLocal"')]
+        for item in ('id="turmaCursoSelect"', ">Disciplina<", ">Código<", ">Mentores<", ">Local<", ">Horário<", ">WhatsApp<", ">Registrar<"):
+            self.assertIn(item, turma)
+        for removido in ('name="periodo"', 'name="carga_horaria"', 'name="dia_semana"'):
+            self.assertNotIn(removido, turma)
+        self.assertIn('name="descricao" maxlength="255" autocomplete="off" placeholder="Insira uma descrição para a comunidade"', html)
+        # "Explorar comunidades" (Social) e "Novo local" (Turmas) saíram do sistema
+        self.assertNotIn("Explorar comunidades", html)
+        self.assertNotIn('id="novoLocal"', html)
+        self.assertIn('id="novaTurma"', html)
+        painel_inicio = html[html.index('data-nav="inicio"'):html.index('data-nav="social"')]
+        self.assertNotIn('href="#avisos"', painel_inicio)
+        self.client.force_login(self.aluno)
+        html = self.client.get("/dashboard/").content.decode()
+        self.assertNotIn('href="#avisos"', html)
+
+
+class PerfilDoPrototipoTestCase(TestCase):
+    """Protótipo "Perfil": menu do perfil, modal "Perfil e preferências" e foto enviada pelo usuário."""
+
+    PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+    def setUp(self):
+        self.midia = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.midia, True)
+        ajuste = override_settings(MEDIA_ROOT=self.midia)
+        ajuste.enable()
+        self.addCleanup(ajuste.disable)
+        self.prof = User.objects.create_user(username="geovanidias", password="123", first_name="Geovani", last_name="Dias", is_staff=True)
+        self.admin = User.objects.create_superuser(username="root", password="123", email="root@x.com")
+        self.api = APIClient()
+        self.api.force_authenticate(self.prof)
+
+    def test_menu_do_perfil(self):
+        self.client.force_login(self.prof)
+        html = self.client.get("/dashboard/").content.decode()
+        menu = html[html.index('id="menuPerfil"'):html.index("</header>")]
+        for item in ("Geovani Dias", "Professor", ">Perfil<", "Encerrar sessão"):
+            self.assertIn(item, menu)
+        self.assertNotIn(">Administração<", menu)
+        self.assertNotIn('class="perigo"', menu)
+        self.client.force_login(self.admin)
+        menu = self.client.get("/dashboard/").content.decode()
+        self.assertIn(">Administração<", menu[menu.index('id="menuPerfil"'):menu.index("</header>")])
+
+    def test_modal_perfil_e_preferencias(self):
+        self.client.force_login(self.prof)
+        html = self.client.get("/dashboard/").content.decode()
+        modal = html[html.index('id="modalPerfil"'):html.index('id="dica"')]
+        for item in ("Perfil e preferências", "@geovanidias", 'name="biografia"', 'name="instituicao"', 'name="cidade"',
+                     'name="uf"', 'name="telefone"', "Receber alertas acadêmicos via WhatsApp", ">Salvar<", ">Cancelar<"):
+            self.assertIn(item, modal)
+        self.assertNotIn('name="avatar_url"', modal)
+
+    def test_instituicao_e_uf(self):
+        p = self.api.get("/api/perfil/").data
+        self.assertEqual((p["instituicao"], p["cidade"], p["uf"]), ("Universidade Evangélica de Goiás", "Anápolis", "GO"))
+        r = self.api.put("/api/perfil/", {"instituicao": "UniEVANGÉLICA", "uf": "sp"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((r.data["instituicao"], r.data["uf"]), ("UniEVANGÉLICA", "SP"))
+        r = self.api.put("/api/perfil/", {"uf": "XX"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("uf", r.data)
+
+    def _enviar(self, conteudo, nome="foto.png"):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.api.post("/api/perfil/avatar/", {"arquivo": SimpleUploadedFile(nome, conteudo)}, format="multipart")
+
+    def test_foto_de_perfil(self):
+        import os
+        r = self._enviar(self.PNG)
+        self.assertEqual(r.status_code, 200)
+        url = r.data["avatar_url"]
+        self.assertTrue(url.startswith("/media/avatares/u%d-" % self.prof.pk) and url.endswith(".png"))
+        arquivo = os.path.join(self.midia, url[len("/media/"):])
+        self.assertTrue(os.path.exists(arquivo))
+        # Trocar a foto apaga a anterior; o nome enviado nunca chega ao disco
+        r = self._enviar(b"\xff\xd8\xff\xe0" + b"\x00" * 64, nome="../../x.jpg")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(os.path.exists(arquivo))
+        self.assertTrue(r.data["avatar_url"].endswith(".jpg"))
+        self.assertNotIn("..", r.data["avatar_url"])
+        # Remover volta para as iniciais
+        r = self.api.delete("/api/perfil/avatar/")
+        self.assertEqual(r.data["avatar_url"], "")
+        self.assertEqual(os.listdir(os.path.join(self.midia, "avatares")), [])
+
+    def test_foto_invalida(self):
+        self.assertEqual(self._enviar(b"<svg onload=alert(1)>", nome="x.png").status_code, 400)
+        self.assertEqual(self._enviar(self.PNG + b"\x00" * (2 * 1024 * 1024)).status_code, 400)
+        self.assertEqual(self.api.post("/api/perfil/avatar/", {}, format="multipart").status_code, 400)
+        self.assertIn(APIClient().post("/api/perfil/avatar/").status_code, (401, 403))
+
+
+class LoginComLogoCromadaTestCase(TestCase):
+    def test_login_tem_logo_cromada_e_fundo_liso(self):
+        html = self.client.get("/login/").content.decode()
+        self.assertIn('class="logo-cromada"', html)
+        self.assertIn("simpa/logo-cromada.js", html)
+        self.assertNotIn("fundoGradiente", html)
+        self.assertIn("Faça login", html)

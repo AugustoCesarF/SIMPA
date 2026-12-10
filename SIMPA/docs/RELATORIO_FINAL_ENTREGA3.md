@@ -12,7 +12,7 @@ Ao longo do semestre, o SIMPA evoluiu de um protótipo estático/Flask (`Entrega
 
 1. **Módulo Estrutural (`estudantes`, `turmas`)**: cadastro completo de estudantes (validação algorítmica de CPF e unicidade de matrícula), turmas, vínculo Many-to-Many de matrículas, alocação em salas/blocos (`LocalAula`) e links de grupo WhatsApp.
 2. **Módulo Analítico e Predição (`registros`, `painel.py`)**: cálculo de indicadores descritivos (média, mediana, desvio-padrão, taxas de aprovação/recuperação/reprovação), variação comparativa entre períodos letivos, classificação heurística de risco (`0–100`) e fluxo de intervenções pedagógicas.
-3. **Módulo Comunitário e Comunicação (`comunidade`)**: perfil acadêmico com avatar (`IE01`), fórum de dúvidas aluno-professor (`IE02`), comunidades por curso com enquetes e postagens (`Social`) e central de avisos WhatsApp (`IE03`) com `WhatsAppService` e auditoria em `LogNotificacaoWhatsApp`.
+3. **Módulo Comunitário e Comunicação (`comunidade`)**: perfil acadêmico com foto enviada pelo usuário, instituição, cidade e UF (`IE01`), fórum de dúvidas aluno-professor (`IE02`), comunidades por curso com enquetes e postagens (`Social`) e central de avisos WhatsApp (`IE03`) com `WhatsAppService` e auditoria em `LogNotificacaoWhatsApp`.
 4. **Módulo Espacial e Assistente IA (`campus`, `atlas`)**: mapa 3D interativo do campus Anápolis (Mapbox GL JS) integrado às turmas e agente conversacional **Atlas** com execução segura de consultas analíticas e fallback local.
 
 ---
@@ -47,8 +47,8 @@ Para garantir transparência pedagógica (explicabilidade para professores e coo
 Para a Entrega 3, foi realizada uma auditoria e endurecimento de segurança em todo o sistema:
 
 1. **Segregação real de perfis (`Administrador`, `Professor`, `Aluno`)**:
-   - **Aluno**: acessa por padrão **Meu desempenho** (`/api/meu-desempenho/`), consulta **Turmas e locais** (somente leitura), participa de **Dúvidas/Social**, consulta **Mapa/Atlas** e edita seu **Perfil**. Endpoints administrativos e listas de outros alunos retornam **`403 Forbidden`**.
-   - **Professor (`is_staff=True`)**: opera Dashboard, Alunos, Intervenções, Turmas/Locais, Avisos WhatsApp e comunidades, mas não possui permissão para exclusão definitiva de estudante (`403 Forbidden`) nem privilégio de superusuário.
+   - **Aluno**: acessa por padrão **Meu desempenho** (`/api/meu-desempenho/`), consulta **Social → Turmas** (somente leitura), participa de **Dúvidas/Social**, consulta **Mapa/Atlas** e edita seu **Perfil**. Endpoints administrativos e listas de outros alunos retornam **`403 Forbidden`**.
+   - **Professor (`is_staff=True`)**: opera Dashboard, Alunos, Intervenções, Social → Turmas e Social → Avisos (WhatsApp) e comunidades, mas não possui permissão para exclusão definitiva de estudante (`403 Forbidden`) nem privilégio de superusuário.
    - **Administrador (`is_superuser=True`)**: acesso completo, incluindo exclusão transacional de estudantes (`DELETE /api/estudantes/{id}/`) e painel `/admin/`.
 2. **Proteção contra acesso não autenticado a dados reais**: endpoints analíticos (`/api/indicadores/`, `/api/relatorios/`, `/api/risco/{id}/`), de painel com banco ativo (`/api/painel/resumo/`, `/api/painel/alunos/`) e rotas legadas `/api/demo/*` quando há registros no banco exigem autenticação válida (`401 Unauthorized` para anônimos) e perfil de equipe (`403 Forbidden` para alunos).
 3. **Autenticação, Throttling e Defesa de Login**:
@@ -71,16 +71,16 @@ A suíte automatizada cobre regras de negócio, validações de integridade, RBA
 |---|---|---:|
 | `atlas/tests.py` | Ferramentas analíticas, streaming, edição/parada e permissões do agente | 68 |
 | `registros/tests.py` | Notas/frequência, indicadores, relatórios, risco, intervenções, paginação e auth | 22 |
-| `comunidade/test_social.py` | Comunidades por curso, publicações, enquetes, curtidas e comentários | 15 |
+| `comunidade/test_social.py` | Comunidades por curso, publicações, enquetes, curtidas, comentários, edição e gerenciamento de membros | 18 |
 | `config/test_acesso.py` | Login por e-mail/usuário, força bruta (429), open redirect, CSRF logout e reset de senha | 10 |
 | `estudantes/tests.py` | CRUD de estudantes, algoritmo de CPF, matrícula única e dados sintéticos | 9 |
-| `comunidade/tests.py` | Perfil/avatar, fórum de dúvidas, WhatsApp API, RBAC, `/api/health/`, logs e HUD por papel | 6 |
+| `comunidade/tests.py` | Perfil, foto de perfil e menu do perfil, fórum de dúvidas, avisos WhatsApp, RBAC, `/api/health/`, logs, HUD por papel e login com a logo cromada | 17 |
 | `turmas/tests.py` | CRUD de turmas, matrícula/desmatrícula e locais de aula (`IE04`) | 4 |
 | `campus/tests.py` | Blocos, serviços e permissões de ajuste de coordenadas | 3 |
-| **Total Consolidado** | **Suíte completa `python manage.py test`** | **137** |
+| **Total Consolidado** | **Suíte completa `python manage.py test`** | **151** |
 
 ---
 
 ## 5. Conclusão
 
-Na Entrega 3, o SIMPA atinge plena maturidade funcional e técnica para demonstração acadêmica e evolução institucional: todos os módulos previstos ao longo do semestre estão integrados em uma experiência coesa, protegidos por autenticação, controle de acesso por papel, validação de entrada, registros de auditoria/requisições e validados por 137 testes automatizados.
+Na Entrega 3, o SIMPA atinge plena maturidade funcional e técnica para demonstração acadêmica e evolução institucional: todos os módulos previstos ao longo do semestre estão integrados em uma experiência coesa, protegidos por autenticação, controle de acesso por papel, validação de entrada, registros de auditoria/requisições e validados por 151 testes automatizados.

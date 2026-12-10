@@ -258,3 +258,58 @@ class SocialExplorarTests(TestCase):
         self.client.force_login(outro)
         r = self.client.post(f"/api/social/comunidades/{self.c.id}/entrar/").json()
         self.assertTrue(r["membro"])
+
+
+class SocialEditarEGerenciarMembrosTests(TestCase):
+    """Editar comunidade do protótipo: descrição editável e "Gerenciar membros" (remover membros, menos administradores)."""
+
+    def setUp(self):
+        from .models import MembroComunidade, ParticipanteComunidade
+        self.MembroComunidade, self.ParticipanteComunidade = MembroComunidade, ParticipanteComunidade
+        self.api = APIClient()
+        self.c = Comunidade.objects.create(nome="Inteligência Artificial", curso="Inteligência Artificial")
+        self.prof = User.objects.create_user(username="prof", password="x", is_staff=True)
+        self.aluno = User.objects.create_user(username="ana", password="x")
+        self.do_curso = Estudante.objects.create(nome="Zé IA", matricula="Z1", email="z@a.br", curso="Inteligência Artificial")
+        self.extra = Estudante.objects.create(nome="Bia ES", matricula="B1", email="b@a.br", curso="Engenharia de Software")
+        MembroComunidade.objects.create(comunidade=self.c, estudante=self.extra)
+        ParticipanteComunidade.objects.create(comunidade=self.c, user=self.aluno)
+        self.url = f"/api/social/comunidades/{self.c.id}/membros/"
+
+    def test_editar_descricao(self):
+        self.api.force_authenticate(self.prof)
+        r = self.api.patch(f"/api/social/comunidades/{self.c.id}/", {"descricao": "  Turma de IA  "}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.c.refresh_from_db()
+        self.assertEqual(self.c.descricao, "Turma de IA")
+
+    def test_quem_pode_sair_por_gerenciar_membros(self):
+        self.api.force_authenticate(self.prof)
+        alunos = {a["nome"]: a.get("removivel") for a in self.api.get(self.url).data["alunos"]}
+        self.assertEqual(alunos["Bia ES"], {"estudante": self.extra.id})
+        self.assertEqual(alunos["Zé IA"], {"estudante": self.do_curso.id})  # do curso também pode sair
+        self.assertEqual(alunos["ana"], {"conta": self.aluno.id})
+        # Quem não gerencia não vê as marcações
+        self.api.force_authenticate(self.aluno)
+        self.assertTrue(all("removivel" not in a for a in self.api.get(self.url).data["alunos"]))
+
+    def test_remover_membros(self):
+        self.api.force_authenticate(self.aluno)
+        self.assertEqual(self.api.delete(self.url, {"conta": self.aluno.id}, format="json").status_code, 403)
+        self.api.force_authenticate(self.prof)
+        r = self.api.delete(self.url, {"estudante": self.extra.id}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("Bia ES", [a["nome"] for a in r.data["alunos"]])
+        r = self.api.delete(self.url, {"conta": self.aluno.id}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(self.ParticipanteComunidade.objects.filter(comunidade=self.c, user=self.aluno).exists())
+        # Aluno do curso vinculado sai (fica registrado) e volta ao ser adicionado de novo
+        r = self.api.delete(self.url, {"estudante": self.do_curso.id}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("Zé IA", [a["nome"] for a in r.data["alunos"]])
+        candidatos = self.api.get(f"/api/social/comunidades/{self.c.id}/candidatos/").data["alunos"]
+        self.assertIn("Zé IA", [a["nome"] for a in candidatos])
+        self.assertEqual(self.api.delete(self.url, {"estudante": self.do_curso.id}, format="json").status_code, 400)
+        r = self.api.post(self.url, {"estudantes": [self.do_curso.id]}, format="json")
+        self.assertIn("Zé IA", [a["nome"] for a in r.data["alunos"]])
+        self.assertEqual(self.api.delete(self.url, {}, format="json").status_code, 400)

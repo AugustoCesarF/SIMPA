@@ -1,5 +1,51 @@
 # Registro de Alterações (Changelog)
 
+## Novo aviso e Nova turma no layout do protótipo
+
+- **Novo aviso (Avisos):** modal de 505px como no Figma, sem o X e sem o texto de explicação no topo. **Aluno (opcional)** e **Curso (opcional)** lado a lado (o curso entrou no lugar da turma e filtra a lista de alunos; escolher um aluno preenche destinatário, telefone e o curso dele), **Destinatário** e **Telefone**, **Tipo de aviso**, **Mensagem** e **Cancelar / Registrar**. Depois de registrar, o resultado continua com o botão para abrir a conversa no WhatsApp e o formulário fica limpo para o próximo aviso.
+- **Nova turma (Turmas):** **Curso** (lista dos cursos cadastrados), **Disciplina** e **Código**, **Mentores**, **Local** (lista dos locais, "Não definido" quando vazio) e **Horário** num campo só ("Quinta-feira, 19h"), **WhatsApp** (link do grupo) e **Cancelar / Registrar** ("Salvar" ao editar). O período sai do código da turma (ES0404-2026.2-A → 2026/2; sem período no código, vale o semestre atual ou o da turma). O dia e a hora são separados ao salvar ("19h" vira 19:00, e o cartão mostra de novo "19h"); ao editar, o horário guardado aparece inteiro (ex.: "19:00 - 22:30") para não perder o fim da aula. A carga horária continua 60 h nas turmas novas e não muda nas editadas.
+- **Testes:** campos dos dois modais.
+
+## Editar comunidade: Gerenciar membros do protótipo
+
+- **Gerenciar membros (n):** mostra todos os membros menos os administradores, com o campo **Pesquisar membros** (ignora acentos). O modal traz os 3 primeiros e o botão **Ver tudo (mais n)**, que abre por cima a lista completa em ordem alfabética, separada pelas iniciais, com a própria pesquisa; o **X**, o Esc e o clique fora voltam para o Editar comunidade. "Remover"/"Desfazer" vale nas duas listas, e a saída só acontece ao **Salvar**.
+- **Alunos do curso também podem sair:** quem entra pelo curso vinculado e é removido fica registrado em `RemocaoMembro` (migração `comunidade/0011_remocao_membro`, visível no `/admin/`) e deixa de aparecer na comunidade. Ele volta a aparecer em "Adicionar membros" e, ao ser adicionado de novo, o registro é apagado. Administradores não saem por aqui.
+- **Ícone novo:** `icons/lista.svg` (botão "Ver tudo"), exportado do Figma.
+- **Testes:** remoção e volta de um aluno do curso e os elementos novos do modal.
+
+## Comunidades e Perfil: ajustes do protótipo
+
+- **Cartão da comunidade:** saíram o banner e os botões de Instagram e WhatsApp. Fica só o ícone (com o degradê do protótipo), o nome com o selo, o número de membros e as configurações.
+- **Editar comunidade:** ícone (passar o mouse mostra "Enviar"), **Nome**, **Descrição** (agora editável) e **Gerenciar membros** (detalhes na seção acima). "Remover" só marca a pessoa ("Desfazer" volta atrás); a saída acontece ao clicar em **Salvar**, e **Cancelar** desfaz tudo. O banner e os links do Instagram e do WhatsApp saíram do formulário (os campos continuam no banco e na API, sem uso na tela).
+- **Excluir comunidade:** texto da confirmação igual ao do protótipo.
+- **Enquetes:** o prazo foi para o título ("ENQUETE · ENCERRA EM 30 MIN" ou "· ENCERRADA") e a linha "0 votos · termina em…" embaixo das opções saiu; o total de votos aparece ao passar o mouse no título.
+- **Campo de mensagem:** botão de enviar com o avião de papel do protótipo, sempre visível.
+- **Perfil e preferências:** ao passar o mouse na foto aparecem o ícone de mídia e "Enviar", como no protótipo.
+- **Backend:** `PATCH /api/social/comunidades/<id>/` aceita `descricao`; `DELETE /api/social/comunidades/<id>/membros/` com `{"estudante": id}` ou `{"conta": id}` remove um aluno ou uma conta que entrou por pedido (só equipe e administradores da comunidade; administradores não saem por aqui). A lista de membros marca, para quem gerencia, quem pode ser removido (`removivel`).
+- **Testes:** descrição editável, quem aparece em "Gerenciar membros", remoção e permissões, e o cartão sem banner nem redes.
+
+## Login com a logo cromada, Perfil do protótipo e ajustes no Social
+
+Telas "Login" e "Perfil" do protótipo do Figma.
+
+- **Login (e recuperação de senha):** fundo liso Noite, cartão à esquerda (69 px da borda, centralizado na altura) e, no fundo, a logo do SIMPA gigante, cortada pela borda direita, com o efeito **Chromatic metal** do Figma portado para WebGL 2 (`logo-cromada.js`, mesmos parâmetros do protótipo: gradiente Noite/Azul, Rounding 7,5, Depth 100 %, RGB split 10 %, Scale 50 %, Stretch 200 %, Angle 30°, Repeats 2). Por cima entra uma **iluminação lenta e suave**: o reflexo desliza pelas faixas do metal em um ciclo de 20 s e o relevo ondula de leve em 46 s, sempre passando pelo quadro do protótipo. Só a parte visível da logo é desenhada, a no máximo 30 quadros por segundo; com "reduzir movimento" a logo fica parada, e sem WebGL aparece uma versão em CSS (máscara da logo com faixas em degradê). O gradiente animado do Painel deixou de ser usado nas telas de acesso. Em telas estreitas o cartão volta ao centro e a logo fica mais apagada atrás dele.
+- **Menu do perfil:** foto (30 px), nome e papel no topo; **Perfil**, **Administração** (só administradores), divisória e **Encerrar sessão** (antes "Sair", em vermelho).
+- **Perfil e preferências (modal):** foto de 62 px, nome com **@usuário** e papel; **Descrição**, **Instituição**, **Cidade** e **Estado / UF** lado a lado, **Telefone**, "Receber alertas acadêmicos via WhatsApp" e **Cancelar / Salvar**. Clicar na foto troca a foto de perfil: o navegador recorta no centro e reduz para 256 × 256 antes de enviar. Os campos de URL do avatar, RA e curso saíram da tela (continuam na API).
+- **Backend:** campo `PerfilUsuario.instituicao` (migração `comunidade/0010_perfil_instituicao`, padrão "Universidade Evangélica de Goiás"); a UF é validada contra os 27 estados. `POST /api/perfil/avatar/` (multipart, campo `arquivo`) aceita PNG, JPG ou WebP de até 2 MB, confere o tipo pelos primeiros bytes, gera o nome do arquivo (nada do nome enviado chega ao disco), apaga a foto anterior e grava em `MEDIA_ROOT/avatares/`; `DELETE` volta para as iniciais. `/media/` é servido pelo `runserver` com `DEBUG` ligado (a pasta `media/` já está no `.gitignore`).
+- **Removidos:** o botão **Explorar comunidades** do Social (com a tela do Explorar; endereços `#explorar` antigos abrem o Social) e o botão **Novo local** de Turmas. Quem ainda não participa de nenhuma comunidade vê todas em "Suas comunidades" e pede para entrar pelo campo de mensagem da comunidade; os locais de aula continuam editáveis pelos botões da lista. Clicar em uma comunidade a partir do Fórum, Turmas ou Avisos agora troca para o Social.
+- **Testes:** menu do perfil por papel, campos do modal, instituição e UF, envio, troca e remoção da foto (tipos e tamanho inválidos recusados), ausência de Explorar e Novo local e a logo cromada no login.
+
+## Fórum, Turmas e Avisos no Social, como no protótipo do Figma
+
+Telas novas do protótipo aplicadas às funções do WhatsApp Business, Turmas e Fórum da Entrega 3, sem tirar nenhuma função.
+
+- **Navegação:** Fórum, Turmas e Avisos saíram do painel do Início e foram para o painel do **Social**, acima de "Suas comunidades" (ícones novos do Figma). O Início fica com Dashboard, Alunos e Intervenções (o aluno vê Meu desempenho). O selo de papel saiu do cabeçalho; o papel aparece no menu do perfil.
+- **Turmas:** cartões de duas colunas com nome e código, **Mentores** (professor), **Informações** (local e dia/horário, ex.: "Bloco A, Sala 110 · Quinta-feira, 19h"), **WhatsApp** (grupo da turma com **Abrir grupo** e **Copiar convite**) e **Ver no mapa** / **Alunos (n)**. Filtro por curso no botão **Filtrar**; **Nova turma**, **Novo local** e a lista de locais continuam para a equipe. Com muitas turmas, aparecem 24 por vez (**Mostrar mais turmas**).
+- **Avisos:** tabela **Avisos e alertas** no padrão da tela de Alunos: abas **Todos / Pendente / Concluído** com contagem, coluna Aluno com nome e RA, mensagem, status, data (ordenável), botão **Enviar** (abre a conversa no WhatsApp) e menu com **Marcar como concluído/pendente**, **Copiar mensagem** e **Novo aviso para este aluno**. Seleção com caixas, **Exportar** (CSV dos selecionados ou de todos), filtro por curso e por tipo de aviso. O botão **Novo aviso** abre o mesmo formulário de antes, que agora diz se o envio sai pela API oficial ou pelo link direto. Os grupos de turma saíram desta tela (estão nos cartões de Turmas).
+- **Fórum:** filtro **Todas / Em aberto / Resolvidas / Minhas dúvidas**, **Nova dúvida** e cartões no padrão das publicações: autor e tempo, selo Resolvida/Em aberto, título, texto, seta para **apoiar** a dúvida com contagem, número de respostas, **Respostas (n)** e o campo "Escreva um comentário" com o botão de enviar. O menu do cartão (autor ou equipe) tem **Marcar como (não) resolvida** e **Excluir dúvida**.
+- **Backend:** `TopicoDuvida.apoios` (migração `comunidade/0009_duvida_apoios`) e `POST /api/comunidade/duvidas/<id>/apoiar/`; a API das dúvidas devolve `total_apoios`, `apoiei` e `pode_gerenciar`. `POST /api/comunidade/whatsapp/<id>/status/` marca um aviso como concluído (`CONCLUIDO_MANUAL`) ou pendente, só para a equipe; avisos enviados pela API oficial não mudam. A lista de avisos traz RA, curso e turma do aluno e mostra até 200 avisos.
+- **Testes:** apoiar/retirar apoio, quem pode gerenciar e excluir, concluir/reabrir aviso, RA no aviso e os menus do Social.
+
 ## Comunidades criadas pelos usuários e correção do campo de publicação
 
 - **Sem comunidades predefinidas:** o sistema não cria mais as comunidades de curso (Inteligência Artificial, Engenharia de Software e Engenharia Civil). Quem cria cada comunidade é o próprio usuário (professor ou equipe), em **Criar comunidade**; ao vincular um curso, os alunos dele entram como membros. A migração `comunidade/0008_sem_comunidades_predefinidas` apaga dos bancos existentes as três comunidades criadas pelo sistema (as que não têm autor), junto com as publicações delas; comunidades criadas por alguém, mesmo com o mesmo nome, ficam. A `0007_engenharia_civil` não cria mais nada.

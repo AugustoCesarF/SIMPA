@@ -52,7 +52,6 @@
     }
     const classeCor = c => `cor-${c.cor || "azul"}`;
     const suasComunidades = () => (logado() ? estado.comunidades.filter(c => c.membro) : estado.comunidades);
-    const naExploracao = () => location.hash.startsWith("#explorar");
     function iconeComunidade(c) {
         return c.icone ? `<img class="foto" src="${esc(c.icone)}" alt="">` : `<img src="${ICONE(c.simbolo || "comunidade")}" alt="">`;
     }
@@ -68,10 +67,10 @@
     function prazo(iso) {
         const s = (new Date(iso).getTime() - Date.now()) / 1000;
         if (s <= 0) return "encerrada";
-        if (s < 3600) return `termina em ${Math.max(1, Math.round(s / 60))}min`;
-        if (s < 86400) return `termina em ${Math.round(s / 3600)}h`;
+        if (s < 3600) return `encerra em ${Math.max(1, Math.round(s / 60))} min`;
+        if (s < 86400) return `encerra em ${Math.round(s / 3600)}h`;
         const d = Math.round(s / 86400);
-        return `termina em ${d} dia${d === 1 ? "" : "s"}`;
+        return `encerra em ${d} dia${d === 1 ? "" : "s"}`;
     }
     const diaDe = iso => { const d = new Date(iso); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
     function rotuloDia(dia) {
@@ -106,11 +105,6 @@
         const [idComunidade, idPostagem] = detalhes.map(Number);
         if (idPostagem) estado.destaque = idPostagem;
         if (!(await carregarComunidades())) return;
-        // Quem ainda não entrou em nenhuma comunidade começa pelo Explorar
-        if (!idComunidade && !estado.atual && logado() && !suasComunidades().length && estado.comunidades.length) {
-            location.hash = "explorar";
-            return;
-        }
         const alvo = estado.comunidades.find(c => c.id === idComunidade) || comunidadeAtual() || suasComunidades()[0] || estado.comunidades[0];
         renderizarComunidades();
         // Sem nenhuma comunidade: as comunidades são criadas pelos usuários, então o Social mostra só o convite
@@ -135,20 +129,17 @@
     }
 
     function renderizarComunidades() {
-        const explorando = naExploracao();
-        $("#abrirExplorar").classList.toggle("ativo", explorando);
-        $("#abrirExplorar").toggleAttribute("aria-current", explorando);
-        const img = $("#abrirExplorar img");
-        img.src = ICONE(explorando ? "explorar-ativo" : "explorar");
-        const lista = suasComunidades();
+        // Quem ainda não participa de nenhuma comunidade vê todas, para abrir uma e pedir para entrar
+        const minhas = suasComunidades();
+        const lista = minhas.length ? minhas : estado.comunidades;
         if (!lista.length) {
-            $("#listaComunidades").innerHTML = `<p class="vazio">${estado.comunidades.length
-                ? "Você ainda não participa de nenhuma comunidade. Use “Explorar” para pedir para entrar."
-                : "Ainda não há comunidades."}</p>`;
+            $("#listaComunidades").innerHTML = `<p class="vazio">Ainda não há comunidades.</p>`;
             return;
         }
-        $("#listaComunidades").innerHTML = lista.map(c => {
-            const ativa = !explorando && c.id === estado.atual;
+        const aviso = minhas.length ? "" : `<p class="vazio">Você ainda não participa de nenhuma comunidade. Abra uma delas para pedir para entrar.</p>`;
+        $("#listaComunidades").innerHTML = aviso + lista.map(c => {
+            // Em Fórum, Turmas ou Avisos nenhuma comunidade fica marcada
+            const ativa = location.hash.startsWith("#social") && c.id === estado.atual;
             return `<a href="#social/${c.id}" data-comunidade="${c.id}" class="${ativa ? "ativo" : ""}" ${ativa ? 'aria-current="page"' : ""} title="${esc(c.descricao || c.nome)}"><span>${esc(c.nome)}</span></a>`;
         }).join("");
         U.cascataNovos($("#listaComunidades"), "comunidade");
@@ -164,27 +155,14 @@
         $("#comunidadeIcone").className = `icone-comunidade ${classeCor(c)}`;
         $("#boasVindasIcone").innerHTML = iconeComunidade(c);
         $("#boasVindasIcone").className = `icone-comunidade grande ${classeCor(c)}`;
-        $("#comunidadeBanner").className = `comunidade-banner ${classeCor(c)}`;
         prepararComposer();
         $("#boasVindasTitulo").textContent = `Bem-vindo(a) à comunidade de ${c.nome}`;
-        $("#comunidadeBanner").style.backgroundImage = c.banner ? `url("${c.banner}")` : "";
         $("#configurarComunidade").hidden = !c.pode_gerenciar;
-        [["#redeInstagram", c.instagram, "Instagram"], ["#redeWhatsapp", c.whatsapp, "WhatsApp"]].forEach(([sel, url, nome]) => {
-            const a = $(sel);
-            const ok = url && linkSeguro(url);
-            if (ok) a.href = ok; else a.removeAttribute("href");
-            a.dataset.rede = nome;
-            a.classList.toggle("sem-link", !ok);
-            a.hidden = !ok && !c.pode_gerenciar;
-        });
     }
 
-    // Troca de comunidade: o banner surge com um leve zoom, a identidade desliza e o feed dá um fade
+    // Troca de comunidade: a identidade desliza e o feed dá um fade
     function animarTroca() {
-        const banner = $("#comunidadeBanner");
-        animar(banner, [{ opacity: 0, transform: "scale(1.04)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.lento });
-        $$("#comunidadeCartao .comunidade-info, #comunidadeCartao .comunidade-redes").forEach((el, i) =>
-            animar(el, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio, delay: 60 + i * 50 }));
+        animar($("#comunidadeCartao .comunidade-info"), [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio, delay: 60 });
         animar($("#boasVindas"), [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio, delay: 80 });
         animar($("#canalFeed"), [{ opacity: 0 }, { opacity: 1 }], { duration: M.DUR.medio });
     }
@@ -234,7 +212,6 @@
     }
 
     function buscar(termo) {
-        if (naExploracao()) { estado.buscaExplorar = termo; renderizarExplorar(); return; }
         estado.busca = termo;
         if (estado.atual) carregarPostagens();
     }
@@ -270,19 +247,26 @@
     const emOrdemDeConversa = () => (estado.ordem === "populares" ? estado.postagens
         : [...estado.postagens].sort((a, b) => new Date(a.criada_em) - new Date(b.criada_em)));
 
+    // Título da enquete como no protótipo: "ENQUETE · ENCERRA EM 30 MIN" (ou "· ENCERRADA"); o total de
+    // votos fica na dica do título
+    function tituloEnquete(p) {
+        const prazoTexto = p.encerrada ? "encerrada" : p.encerra_em ? prazo(p.encerra_em) : "";
+        return `Enquete${prazoTexto ? ` · ${prazoTexto}` : ""}`;
+    }
+    function dicaEnquete(p) {
+        const info = [`${p.total_votos} voto${p.total_votos === 1 ? "" : "s"}`];
+        if (p.meu_voto && !p.encerrada) info.push("clique em outra opção para mudar o seu voto");
+        return info.join(" · ");
+    }
     function htmlEnquete(p) {
         const fechada = p.encerrada;
-        const info = [`${p.total_votos} voto${p.total_votos === 1 ? "" : "s"}`];
-        if (p.encerra_em) info.push(fechada ? "enquete encerrada" : prazo(p.encerra_em));
-        if (p.meu_voto && !fechada) info.push("clique em outra opção para mudar o seu");
         return `<div class="enquete">
-                <div class="enquete-titulo"><img class="icone" src="${ICONE("enquete-titulo")}" alt=""><span class="rotulo">Enquete</span></div>
+                <div class="enquete-titulo" title="${esc(dicaEnquete(p))}"><img class="icone" src="${ICONE("enquete-titulo")}" alt=""><span class="rotulo">${esc(tituloEnquete(p))}</span></div>
                 ${p.texto ? `<p class="postagem-texto">${esc(p.texto)}</p>` : ""}
             </div>
             <div class="enquete-opcoes" role="group" aria-label="Opções da enquete">
                 ${p.opcoes.map(o => `<button type="button" class="opcao-enquete ${o.id === p.meu_voto ? "escolhida" : ""}" data-votar="${o.id}" aria-pressed="${o.id === p.meu_voto}" ${fechada ? "disabled" : ""}>
                     <i class="barra" style="width:${o.percentual}%"></i><span>${esc(o.texto)}</span><span class="pct">${o.percentual}%</span></button>`).join("")}
-                <span class="enquete-total">${info.join(" · ")}</span>
             </div>`;
     }
 
@@ -385,13 +369,10 @@
             }
             if (ganhou) animar(b, [{ transform: "scale(1)" }, { transform: "scale(1.02)" }, { transform: "scale(1)" }], { duration: M.DUR.medio });
         });
-        const total = $(".enquete-total", card);
-        if (total) {
-            const info = [`${p.total_votos} voto${p.total_votos === 1 ? "" : "s"}`];
-            if (p.encerra_em) info.push(p.encerrada ? "enquete encerrada" : prazo(p.encerra_em));
-            if (p.meu_voto && !p.encerrada) info.push("clique em outra opção para mudar o seu");
-            total.textContent = info.join(" · ");
-            animar(total, [{ opacity: 0.3 }, { opacity: 1 }], { duration: M.DUR.medio });
+        const titulo = $(".enquete-titulo", card);
+        if (titulo) {
+            titulo.title = dicaEnquete(p);
+            $(".rotulo", titulo).textContent = tituloEnquete(p);
         }
     }
 
@@ -984,15 +965,8 @@
     });
 
     // ------------------------------------------------------------------
-    // Cartão da comunidade: redes, editar e excluir
+    // Cartão da comunidade: editar e excluir
     // ------------------------------------------------------------------
-    $("#comunidadeRedes").addEventListener("click", e => {
-        const a = e.target.closest("a.sem-link");
-        if (!a) return;
-        e.preventDefault();
-        toast(`Informe o link oficial do ${a.dataset.rede} do curso em “Editar comunidade”.`);
-        abrirEdicaoComunidade(a.dataset.rede === "Instagram" ? "instagram" : "whatsapp");
-    });
     $("#configurarComunidade").addEventListener("click", e => abrirMenu(e.currentTarget, $("#menuComunidade")));
     $("#menuComunidade").addEventListener("click", e => {
         const op = e.target.closest("[data-config]");
@@ -1001,7 +975,7 @@
         const c = comunidadeAtual();
         if (op.dataset.config === "editar") abrirEdicaoComunidade();
         else pedirConfirmacao("Excluir comunidade",
-            `Tem certeza que deseja excluir a comunidade de ${c.nome}? As publicações, os comentários e os votos também serão excluídos. Esta ação não pode ser desfeita.`,
+            `Tem certeza que deseja excluir a comunidade de ${c.nome}? Esta ação não pode ser desfeita.`,
             async () => {
                 await api(`/api/social/comunidades/${c.id}/`, { method: "DELETE", headers: { "X-CSRFToken": csrf() } });
                 estado.comunidades = estado.comunidades.filter(x => x.id !== c.id);
@@ -1012,39 +986,125 @@
             });
     });
 
-    const edicao = { banner: null, icone: null, urls: [] };
+    // Editar comunidade (protótipo): ícone, nome, descrição e "Gerenciar membros (n)". Aparecem todos os
+    // membros menos os administradores, com pesquisa; o modal mostra os 3 primeiros e "Ver tudo (mais n)" abre a
+    // lista completa por cima, em ordem alfabética com as iniciais. "Remover" só marca a pessoa ("Desfazer"
+    // volta atrás); a saída acontece ao salvar e "Cancelar" desfaz tudo. Um aluno do curso que sai volta pelo
+    // "Adicionar membros".
+    const edicao = { icone: null, urls: [], remover: new Set(), membros: [] };
+    const VISIVEIS = 3;
     const sobreposicao = () => `<span class="enviar-sobreposicao"><img class="icone" src="${ICONE("midia")}" alt=""><span>Enviar</span></span>`;
-    function abrirEdicaoComunidade(foco) {
+    const chaveRemocao = r => (r.estudante ? `estudante:${r.estudante}` : `conta:${r.conta}`);
+    const semAcento = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const filtrarGerenciar = termo => {
+        const t = semAcento(termo.trim());
+        return edicao.membros.filter(m => !t || semAcento(`${m.nome} ${m.papel}`).includes(t));
+    };
+    function linhaGerenciar(m) {
+        const chave = chaveRemocao(m.removivel);
+        const marcado = edicao.remover.has(chave);
+        return `<div class="gerenciar-linha ${marcado ? "removido" : ""}" data-chave="${esc(chave)}">
+            <div class="membro">${avatar(m)}<div class="textos"><span>${esc(m.nome)}</span><span class="papel">${esc(m.papel)}</span></div></div>
+            <button class="botao" type="button" data-alternar-remocao aria-pressed="${marcado}"><span>${marcado ? "Desfazer" : "Remover"}</span></button></div>`;
+    }
+    function renderizarGerenciar() {
+        const lista = filtrarGerenciar($("#buscaGerenciar").value);
+        $("#gerenciarMembrosRotulo").textContent = `Gerenciar membros (${edicao.membros.length})`;
+        $("#gerenciarMembros").innerHTML = lista.length ? lista.slice(0, VISIVEIS).map(linhaGerenciar).join("")
+            : `<p class="vazio">${edicao.membros.length ? "Nenhum membro encontrado." : "Ainda não há membros além dos administradores."}</p>`;
+        const resto = lista.length - VISIVEIS;
+        $("#verTodosMembros").hidden = resto <= 0;
+        $("#verTodosMembros span").textContent = `Ver tudo (mais ${resto})`;
+    }
+    function renderizarGerenciarTodos() {
+        const lista = filtrarGerenciar($("#buscaGerenciarTodos").value);
+        $("#gerenciarTodosTitulo").textContent = `Gerenciar membros (${edicao.membros.length})`;
+        let letra = "";
+        $("#gerenciarTodos").innerHTML = lista.length ? lista.map(m => {
+            const inicial = semAcento(m.nome).charAt(0).toUpperCase() || "#";
+            const cabecalho = inicial !== letra ? `<p class="letra">${esc(inicial)}</p>` : "";
+            letra = inicial;
+            return cabecalho + linhaGerenciar(m);
+        }).join("") : `<p class="vazio">Nenhum membro encontrado.</p>`;
+    }
+    async function carregarGerenciarMembros(c) {
+        edicao.membros = [];
+        $("#gerenciarMembrosRotulo").textContent = "Gerenciar membros";
+        $("#gerenciarMembros").innerHTML = `<p class="vazio">Carregando membros…</p>`;
+        $("#verTodosMembros").hidden = true;
+        try {
+            const d = await api(`/api/social/comunidades/${c.id}/membros/`);
+            edicao.membros = (d.alunos || []).filter(m => m.removivel)
+                .sort((x, y) => semAcento(x.nome).localeCompare(semAcento(y.nome), "pt-BR"));
+            renderizarGerenciar();
+        } catch (err) {
+            $("#gerenciarMembros").innerHTML = `<p class="vazio">${esc(mensagemErro(err, "Não foi possível carregar os membros."))}</p>`;
+        }
+    }
+    // Marcar/desmarcar vale nas duas listas (as linhas das duas são redesenhadas)
+    [$("#gerenciarMembros"), $("#gerenciarTodos")].forEach(caixa => caixa.addEventListener("click", e => {
+        const b = e.target.closest("[data-alternar-remocao]");
+        if (!b) return;
+        const chave = b.closest("[data-chave]").dataset.chave;
+        if (edicao.remover.has(chave)) edicao.remover.delete(chave); else edicao.remover.add(chave);
+        renderizarGerenciar();
+        if (!$("#modalGerenciarMembros").hidden) renderizarGerenciarTodos();
+        const novo = $(`[data-chave="${CSS.escape(chave)}"] [data-alternar-remocao]`, caixa);
+        if (novo) novo.focus();
+    }));
+    $("#buscaGerenciar").addEventListener("input", renderizarGerenciar);
+    $("#buscaGerenciarTodos").addEventListener("input", renderizarGerenciarTodos);
+    // "Ver tudo" abre por cima do Editar comunidade; o X, o Esc e o clique fora voltam para ele
+    const subGerenciar = $("#modalGerenciarMembros");
+    $("#verTodosMembros").addEventListener("click", () => {
+        $("#buscaGerenciarTodos").value = $("#buscaGerenciar").value;
+        renderizarGerenciarTodos();
+        subGerenciar.hidden = false;
+        animar(subGerenciar, [{ opacity: 0 }, { opacity: 1 }], { duration: M.DUR.rapido });
+        animar($(".modal", subGerenciar), [{ opacity: 0, transform: "translateY(10px) scale(0.96)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
+        $("#buscaGerenciarTodos").focus();
+    });
+    function fecharGerenciarTodos() {
+        subGerenciar.hidden = true;
+        renderizarGerenciar();
+        $("#verTodosMembros").focus();
+    }
+    document.addEventListener("click", e => {
+        if (subGerenciar.hidden) return;
+        if (e.target === subGerenciar || e.target.closest("[data-fechar-gerenciar]")) { e.stopPropagation(); fecharGerenciarTodos(); }
+    }, true);
+    window.addEventListener("keydown", e => {
+        if (e.key === "Escape" && !subGerenciar.hidden && !$(".menu:not([hidden])")) { e.stopPropagation(); fecharGerenciarTodos(); }
+    }, true);
+    function abrirEdicaoComunidade() {
         const c = comunidadeAtual();
         if (!c || !c.pode_gerenciar) return;
         const f = $("#formEditarComunidade");
         f.reset();
         $$("[data-erro]", f).forEach(x => { x.textContent = ""; });
-        edicao.banner = null; edicao.icone = null;
+        edicao.icone = null;
+        edicao.remover.clear();
+        $("#buscaGerenciar").value = "";
+        subGerenciar.hidden = true;
         edicao.urls.forEach(u => URL.revokeObjectURL(u)); edicao.urls = [];
         f.nome.value = c.nome;
-        f.instagram.value = c.instagram || "";
-        f.whatsapp.value = c.whatsapp || "";
-        $("#editarBanner").style.backgroundImage = c.banner ? `url("${c.banner}")` : "";
+        f.descricao.value = c.descricao || "";
         $("#editarIcone").innerHTML = iconeComunidade(c) + sobreposicao();
+        $("#editarIcone").className = `icone-comunidade grande enviar-imagem ${classeCor(c)}`;
+        carregarGerenciarMembros(c);
         abrirModal("#modalEditarComunidade");
-        if (foco) f[foco].focus();
     }
-    $("#editarBanner").addEventListener("click", () => $("#arquivoBanner").click());
     $("#editarIcone").addEventListener("click", () => $("#arquivoIcone").click());
-    [["#arquivoBanner", "banner"], ["#arquivoIcone", "icone"]].forEach(([sel, campo]) => {
-        $(sel).addEventListener("change", e => {
-            const arquivo = e.target.files[0];
-            e.target.value = "";
-            if (!arquivo) return;
-            if (!TIPOS_IMAGEM.includes(arquivo.type)) { toast("Envie uma imagem JPG, PNG, GIF ou WebP.", "erro"); return; }
-            if (arquivo.size > MAX_IMAGEM) { toast("A imagem deve ter no máximo 5 MB.", "erro"); return; }
-            edicao[campo] = arquivo;
-            const url = URL.createObjectURL(arquivo);
-            edicao.urls.push(url);
-            if (campo === "banner") $("#editarBanner").style.backgroundImage = `url("${url}")`;
-            else $("#editarIcone").innerHTML = `<img class="foto" src="${url}" alt="">` + sobreposicao();
-        });
+    $("#arquivoIcone").addEventListener("change", e => {
+        const arquivo = e.target.files[0];
+        e.target.value = "";
+        if (!arquivo) return;
+        if (!TIPOS_IMAGEM.includes(arquivo.type)) { toast("Envie uma imagem JPG, PNG, GIF ou WebP.", "erro"); return; }
+        if (arquivo.size > MAX_IMAGEM) { toast("A imagem deve ter no máximo 5 MB.", "erro"); return; }
+        edicao.icone = arquivo;
+        const url = URL.createObjectURL(arquivo);
+        edicao.urls.push(url);
+        $("#editarIcone").innerHTML = `<img class="foto" src="${url}" alt="">` + sobreposicao();
     });
     $("#formEditarComunidade").addEventListener("submit", async e => {
         e.preventDefault();
@@ -1055,25 +1115,31 @@
         if (!nome) { $('[data-erro="nome"]', f).textContent = "Informe o nome da comunidade."; return; }
         const fd = new FormData();
         fd.append("nome", nome);
-        ["instagram", "whatsapp"].forEach(rede => {
-            const v = f[rede].value.trim();
-            fd.append(rede, v && !/^https?:\/\//i.test(v) ? `https://${v}` : v);
-        });
-        if (edicao.banner) fd.append("banner", edicao.banner);
+        fd.append("descricao", f.descricao.value.trim());
         if (edicao.icone) fd.append("icone", edicao.icone);
         const botao = $("#salvarEdicaoComunidade");
         botao.disabled = true;
         try {
             const nova = await api(`/api/social/comunidades/${c.id}/`, formulario(fd, "PATCH"));
-            atualizarComunidade(nova);
+            let removidos = 0;
+            for (const chave of edicao.remover) {
+                const [tipo, id] = chave.split(":");
+                await api(`/api/social/comunidades/${c.id}/membros/`, json({ [tipo]: Number(id) }, "DELETE"));
+                removidos += 1;
+            }
+            edicao.remover.clear();
+            if (removidos) {
+                await carregarComunidades(true);
+                carregarMembros();
+            }
+            atualizarComunidade(removidos ? (comunidadeAtual() || nova) : nova);
             renderizarComunidades();
             fecharModais();
-            toast("Comunidade atualizada.", "sucesso");
+            toast(removidos ? `Comunidade atualizada. ${removidos} membro${removidos === 1 ? " removido" : "s removidos"}.` : "Comunidade atualizada.", "sucesso");
         } catch (err) {
             const d = err.dados || {};
-            let algum = false;
-            ["nome", "instagram", "whatsapp"].forEach(k => { if (d[k]) { $(`[data-erro="${k}"]`, f).textContent = d[k].join(" "); algum = true; } });
-            if (!algum) $('[data-erro="geral"]', f).textContent = mensagemErro(err, "Não foi possível salvar.");
+            if (d.nome) $('[data-erro="nome"]', f).textContent = d.nome.join(" ");
+            else $('[data-erro="geral"]', f).textContent = mensagemErro(err, "Não foi possível salvar.");
         } finally {
             botao.disabled = false;
         }
@@ -1086,7 +1152,8 @@
         const a = e.target.closest("[data-comunidade]");
         if (!a) return;
         e.preventDefault();
-        if (naExploracao()) { location.hash = `social/${a.dataset.comunidade}`; return; }
+        // Vindo do Fórum, Turmas ou Avisos: troca de seção pelo endereço
+        if (!location.hash.startsWith("#social")) { location.hash = `social/${a.dataset.comunidade}`; return; }
         if (location.hash !== "#social") history.replaceState(null, "", "#social");
         selecionar(Number(a.dataset.comunidade));
     });
@@ -1204,7 +1271,7 @@
             const nome = $(".membro .textos > span", linha).textContent;
             toast(acao === "aceitar" ? `${nome} agora participa da comunidade.` : `Pedido de ${nome} recusado.`, "sucesso");
             const sair = animar(linha, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(12px)" }], { duration: M.DUR.rapido, easing: M.CURVA.entrada, fill: "forwards" });
-            const recarregar = () => { carregarMembros(); carregarComunidades(true).then(() => { renderizarCartao(); if (naExploracao()) renderizarExplorar(); }); };
+            const recarregar = () => { carregarMembros(); carregarComunidades(true).then(() => { renderizarCartao(); }); };
             if (sair) sair.onfinish = recarregar; else recarregar();
         } catch (err) {
             toast(mensagemErro(err, "Não foi possível responder o pedido."), "erro");
@@ -1212,7 +1279,7 @@
         }
     });
 
-    // "Pedir para entrar" / "Cancelar pedido" (Explorar e campo de mensagem)
+    // "Pedir para entrar" / "Cancelar pedido" (campo de mensagem da comunidade)
     async function alternarEntrada(id, botao) {
         if (!logado()) { toast(MSG_LOGIN); return; }
         const c = estado.comunidades.find(x => x.id === id);
@@ -1224,7 +1291,6 @@
             if (nova.membro) toast(`Você entrou na comunidade ${c.nome}.`, "sucesso");
             else toast(nova.pedido ? "Pedido enviado. Um administrador da comunidade vai responder." : "Pedido cancelado.", nova.pedido ? "sucesso" : "info");
             renderizarComunidades();
-            if (naExploracao()) atualizarCartaoExplorar(c);
             if (c.id === estado.atual) renderizarCartao();
         } catch (err) {
             toast(mensagemErro(err, "Não foi possível enviar o pedido."), "erro");
@@ -1237,59 +1303,12 @@
         if (b) alternarEntrada(Number(b.dataset.entrar), b);
     });
 
-    // ------------------------------------------------------------------
-    // Social → Explorar: todas as comunidades, com "Pedir para entrar"
-    // ------------------------------------------------------------------
-    function botaoEntrada(c) {
-        if (c.membro) return `<button class="botao entrar membro" type="button" data-entrar="${c.id}"><span>Abrir comunidade</span></button>`;
-        if (c.pedido) return `<button class="botao entrar enviado" type="button" data-entrar="${c.id}" title="Clique para cancelar o pedido"><span>Pedido enviado</span></button>`;
-        return `<button class="botao entrar" type="button" data-entrar="${c.id}"><span>Pedir para entrar</span></button>`;
+    // Fórum, Turmas e Avisos também mostram a lista de comunidades no painel do Social
+    async function listar() {
+        if (await carregarComunidades()) renderizarComunidades();
     }
-    function htmlCartaoExplorar(c) {
-        return `<article class="cartao explorar-cartao" data-explorar="${c.id}" tabindex="0" aria-label="${esc(c.nome)}">
-            <div class="comunidade-banner ${classeCor(c)}" ${c.banner ? `style="background-image:url('${esc(c.banner)}')"` : ""}></div>
-            <div class="comunidade-identidade">
-                <span class="icone-comunidade ${classeCor(c)}" aria-hidden="true">${iconeComunidade(c)}</span>
-                <div class="textos"><span class="comunidade-nome"><span>${esc(c.nome)}</span>${c.verificada ? `<img class="icone verificado" src="${ICONE("verificado")}" alt="Comunidade oficial">` : ""}</span>
-                    <span class="papel">${doisDigitos(c.membros)} membro${c.membros === 1 ? "" : "s"}</span></div>
-            </div>
-            ${botaoEntrada(c)}
-        </article>`;
-    }
-    function renderizarExplorar() {
-        const termo = (estado.buscaExplorar || "").toLowerCase();
-        const lista = estado.comunidades.filter(c => !termo || `${c.nome} ${c.curso} ${c.descricao}`.toLowerCase().includes(termo));
-        const caixa = $("#explorarLista");
-        caixa.innerHTML = lista.length ? lista.map(htmlCartaoExplorar).join("")
-            : `<p class="explorar-vazio">${termo ? `Nenhuma comunidade encontrada para “${esc(estado.buscaExplorar)}”.` : "Ainda não há comunidades."}</p>`;
-        U.cascata(caixa.children, { y: 12, passo: 50, max: 12, duracao: 360 });
-    }
-    function atualizarCartaoExplorar(c) {
-        const cartao = $(`[data-explorar="${c.id}"]`);
-        if (!cartao) return;
-        const antigo = $(".entrar", cartao);
-        antigo.outerHTML = botaoEntrada(c);
-        animar($(".entrar", cartao), [{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "none" }], { duration: M.DUR.medio });
-        $(".papel", cartao).textContent = `${doisDigitos(c.membros)} membro${c.membros === 1 ? "" : "s"}`;
-    }
-    async function explorar() {
-        if (!(await carregarComunidades(true))) return;
-        renderizarComunidades();
-        renderizarExplorar();
-    }
-    $("#explorarLista").addEventListener("click", e => {
-        const b = e.target.closest("[data-entrar]");
-        if (b) { e.stopPropagation(); alternarEntrada(Number(b.dataset.entrar), b); return; }
-        const cartao = e.target.closest("[data-explorar]");
-        if (cartao) location.hash = `social/${cartao.dataset.explorar}`;
-    });
-    $("#explorarLista").addEventListener("keydown", e => {
-        const cartao = e.target.closest("[data-explorar]");
-        if (cartao && e.target === cartao && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); location.hash = `social/${cartao.dataset.explorar}`; }
-    });
-
-    window.SIMPA_SOCIAL = { abrir, buscar, explorar };
+    window.SIMPA_SOCIAL = { abrir, buscar, listar };
     U.confirmar = pedirConfirmacao;  // usado também pelo Atlas
     if (location.hash.startsWith("#social")) abrir(location.hash.slice(1).split("/").slice(1));
-    else if (naExploracao()) explorar();
+    else if (/^#(duvidas|turmas|avisos)\b/.test(location.hash)) listar();
 })();

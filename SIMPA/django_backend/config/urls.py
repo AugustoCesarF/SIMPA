@@ -15,7 +15,9 @@ from registros.views import (
     api_relatorios,
     api_risco_aluno,
 )
-from comunidade.views import PerfilUsuarioView
+from django.conf import settings
+from django.conf.urls.static import static
+from comunidade.views import PerfilAvatarView, PerfilUsuarioView
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -44,6 +46,7 @@ urlpatterns = [
 
     # IE01 — Avatar e Perfil
     path("api/perfil/", PerfilUsuarioView.as_view(), name="api_perfil"),
+    path("api/perfil/avatar/", PerfilAvatarView.as_view(), name="api_perfil_avatar"),
 
     # IE02 e IE03 — Comunidade e Integração WhatsApp
     path("api/comunidade/", include("comunidade.urls")),
@@ -73,3 +76,7 @@ urlpatterns = [
     # Interface Web e Rotas de Compatibilidade
     path("", include("registros.urls")),
 ]
+
+# Fotos de perfil enviadas pelos usuários (MEDIA_ROOT/avatares). O runserver só serve /media/ com
+# DEBUG ligado; em produção quem serve essa pasta é o servidor web.
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

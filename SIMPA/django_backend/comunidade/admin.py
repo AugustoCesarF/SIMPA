@@ -1,7 +1,7 @@
 from django.contrib import admin
 from .models import (
     AdministradorComunidade, Comentario, Comunidade, LogNotificacaoWhatsApp, OpcaoEnquete, ParticipanteComunidade,
-    PedidoEntrada, PerfilUsuario, Postagem, RespostaDuvida, TopicoDuvida,
+    PedidoEntrada, PerfilUsuario, Postagem, RemocaoMembro, RespostaDuvida, TopicoDuvida,
 )
 
 
@@ -72,3 +72,11 @@ class PostagemAdmin(admin.ModelAdmin):
 class ComentarioAdmin(admin.ModelAdmin):
     list_display = ("postagem", "autor", "criado_em")
     search_fields = ("texto",)
+
+
+@admin.register(RemocaoMembro)
+class RemocaoMembroAdmin(admin.ModelAdmin):
+    """Alunos do curso tirados de uma comunidade em "Gerenciar membros" (apagar o registro devolve o aluno)."""
+    list_display = ("estudante", "comunidade", "removido_por", "removido_em")
+    list_filter = ("comunidade",)
+    search_fields = ("estudante__nome", "estudante__matricula")

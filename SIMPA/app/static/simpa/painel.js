@@ -180,19 +180,23 @@
     // Social (comunidades) e Mapa. O endereço pode trazer detalhes: #social/<comunidade>/<publicação>.
     const USUARIO = window.SIMPA_USUARIO || { eh_admin: true, eh_professor: false, eh_equipe: true, eh_aluno: false };
     const SECAO_PADRAO = USUARIO.eh_aluno ? "meu-painel" : "dashboard";
-    const SECOES = ["meu-painel", "dashboard", "alunos", "intervencoes", "turmas", "avisos", "social", "explorar", "duvidas", "atlas", "mapa"];
-    const SECOES_INICIO = USUARIO.eh_aluno ? ["meu-painel", "turmas"] : ["dashboard", "alunos", "intervencoes", "turmas", "avisos"];
-    let ultimaSecaoInicio = SECAO_PADRAO;
+    const SECOES = ["meu-painel", "dashboard", "alunos", "intervencoes", "turmas", "avisos", "social", "duvidas", "atlas", "mapa"];
+        let ultimaSecaoInicio = SECAO_PADRAO;
     function irPara(endereco) {
         const [inicio, ...detalhes] = String(endereco || "").split("/");
         let secao = inicio;
         if (secao === "gps") secao = "mapa";  // endereço antigo
+        if (secao === "explorar") {  // o Explorar comunidades saiu do sistema: endereços antigos vão para o Social
+            secao = "social";
+            history.replaceState(null, "", "#social");
+        }
         if (!SECOES.includes(secao)) secao = SECAO_PADRAO;
         if (USUARIO.eh_aluno && ["dashboard", "alunos", "intervencoes", "avisos"].includes(secao)) {
             secao = "meu-painel";
         }
         estado.secao = secao;
-        const modulo = ["mapa", "atlas"].includes(secao) ? secao : ["social", "explorar", "duvidas"].includes(secao) ? "social" : "inicio";
+        // Fórum (dúvidas), Turmas e Avisos ficam no painel do Social, como no protótipo
+        const modulo = ["mapa", "atlas"].includes(secao) ? secao : ["social", "duvidas", "turmas", "avisos"].includes(secao) ? "social" : "inicio";
         if (modulo === "inicio") ultimaSecaoInicio = secao;
         $$(".trilho-item[data-modulo]").forEach(item => {
             const ativo = item.dataset.modulo === modulo;
@@ -203,6 +207,7 @@
         });
         // Cada módulo mostra o seu painel lateral; no Mapa ele fica vazio e o cabeçalho não tem a pesquisa
         $("#app").dataset.modulo = modulo;
+        $("#app").dataset.secao = secao;
         $("#app").classList.toggle("modulo-mapa", modulo === "mapa");
         $("#app").classList.toggle("modulo-atlas", modulo === "atlas");
         $$("[data-secao-conteudo]").forEach(s => {
@@ -217,13 +222,13 @@
             const img = $("img", a);
             if (img && img.dataset.icone) img.src = ativo ? img.dataset.iconeAtivo : img.dataset.icone;
         });
-        document.title = `SIMPA — ${{"meu-painel": "Meu desempenho", dashboard: "Dashboard", alunos: "Alunos", intervencoes: "Intervenções", turmas: "Turmas e locais", avisos: "Avisos WhatsApp", social: "Comunidades", explorar: "Explorar comunidades", duvidas: "Dúvidas", atlas: "Atlas", mapa: "Mapa do campus" }[secao]}`;
+        document.title = `SIMPA — ${{"meu-painel": "Meu desempenho", dashboard: "Dashboard", alunos: "Alunos", intervencoes: "Intervenções", turmas: "Turmas", avisos: "Avisos", social: "Comunidades", duvidas: "Fórum", atlas: "Atlas", mapa: "Mapa do campus" }[secao]}`;
         if (secao === "dashboard" && USUARIO.eh_equipe) desenharGraficos(true);
         if (secao === "alunos" && USUARIO.eh_equipe && !estado.lista) carregarAlunos();
         if (secao === "intervencoes" && USUARIO.eh_equipe) carregarIntervencoes();
         if (secao === "mapa" && window.SIMPA_GPS) window.SIMPA_GPS.abrir();
         if (secao === "social" && window.SIMPA_SOCIAL) window.SIMPA_SOCIAL.abrir(detalhes);
-        if (secao === "explorar" && window.SIMPA_SOCIAL) window.SIMPA_SOCIAL.explorar();
+        if (["duvidas", "turmas", "avisos"].includes(secao) && window.SIMPA_SOCIAL) window.SIMPA_SOCIAL.listar();
         if (secao === "atlas" && window.SIMPA_ATLAS) window.SIMPA_ATLAS.abrir(detalhes);
         if (window.SIMPA_EXTRAS) window.SIMPA_EXTRAS.abrir(secao, detalhes);
     }
@@ -1014,7 +1019,7 @@
         clearTimeout(atrasoBusca);
         atrasoBusca = setTimeout(() => {
             // Na tela GPS, a pesquisa do cabeçalho busca blocos, cursos e serviços do campus.
-            if (["social", "explorar"].includes(estado.secao) && window.SIMPA_SOCIAL) { window.SIMPA_SOCIAL.buscar(e.target.value.trim()); return; }
+            if (estado.secao === "social" && window.SIMPA_SOCIAL) { window.SIMPA_SOCIAL.buscar(e.target.value.trim()); return; }
             if (["turmas", "avisos", "duvidas"].includes(estado.secao) && window.SIMPA_EXTRAS) { window.SIMPA_EXTRAS.buscar(e.target.value.trim()); return; }
             if (estado.secao === "mapa" && window.SIMPA_GPS) { window.SIMPA_GPS.buscar(e.target.value.trim()); return; }
             // Pergunta para o Atlas: espera o Enter em vez de filtrar alunos
@@ -1962,7 +1967,7 @@
 
     // Utilidades compartilhadas com a tela GPS (gps.js) e Extras (extras.js)
     window.SIMPA_UTIL = { $, $$, esc, toast, api, csrf, iniciais, animar, cascata, cascataNovos, mostrar, ocultar, semMovimento, trocarIcones, M, entrar: M.entrar, sair: M.sair, trocar: M.trocar,
-        abrirMenu, fecharMenu, abrirModal, fecharModais, aprimorarSelecao, estado };
+        abrirMenu, fecharMenu, abrirMenuLinha, abrirModal, fecharModais, aprimorarSelecao, estado };
 
     // Gráficos com o mesmo visual do Dashboard (o Atlas desenha os seus cartões com estas peças)
     window.SIMPA_GRAFICO = { COR, PALETA_CURSOS, COR_STATUS, ORDEM_STATUS, METRICAS, el, eixos, niceTicks, fmtTick,

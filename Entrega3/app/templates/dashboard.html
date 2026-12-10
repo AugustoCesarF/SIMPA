@@ -66,13 +66,6 @@
                      src="{% static 'simpa/icons/dashboard.svg' %}">
                 <span>Meu desempenho</span>
             </a>
-            <a href="#turmas" data-secao="turmas">
-                <img class="icone" alt=""
-                     data-icone="{% static 'simpa/icons/calendario.svg' %}"
-                     data-icone-ativo="{% static 'simpa/icons/calendario-ativo.svg' %}"
-                     src="{% static 'simpa/icons/calendario.svg' %}">
-                <span>Turmas e locais</span>
-            </a>
             {% else %}
             <a href="#dashboard" data-secao="dashboard">
                 <img class="icone" alt=""
@@ -95,35 +88,35 @@
                      src="{% static 'simpa/icons/intervencoes.svg' %}">
                 <span>Intervenções</span>
             </a>
-            <a href="#turmas" data-secao="turmas">
-                <img class="icone" alt=""
-                     data-icone="{% static 'simpa/icons/calendario.svg' %}"
-                     data-icone-ativo="{% static 'simpa/icons/calendario-ativo.svg' %}"
-                     src="{% static 'simpa/icons/calendario.svg' %}">
-                <span>Turmas e locais</span>
-            </a>
-            <a href="#avisos" data-secao="avisos">
-                <img class="icone icone-tingir" alt=""
-                     data-icone="{% static 'simpa/icons/whatsapp.svg' %}"
-                     data-icone-ativo="{% static 'simpa/icons/whatsapp.svg' %}"
-                     src="{% static 'simpa/icons/whatsapp.svg' %}">
-                <span>Avisos</span>
-            </a>
             {% endif %}
         </div>
-        <!-- Painel do Social: Conexões e comunidades -->
+        <!-- Painel do Social: Fórum, Turmas e Avisos, e as comunidades -->
         <div class="painel-nav painel-social" data-nav="social">
-            <a href="#explorar" id="abrirExplorar">
-                <img class="icone" src="{% static 'simpa/icons/explorar.svg' %}" alt="">
-                <span>Explorar</span>
-            </a>
-            <a href="#duvidas" data-secao="duvidas">
-                <img class="icone" alt=""
-                     data-icone="{% static 'simpa/icons/comentar.svg' %}"
-                     data-icone-ativo="{% static 'simpa/icons/comentar-ativo.svg' %}"
-                     src="{% static 'simpa/icons/comentar.svg' %}">
-                <span>Dúvidas</span>
-            </a>
+            <div class="grupo-social">
+                <a href="#duvidas" data-secao="duvidas">
+                    <img class="icone" alt=""
+                         data-icone="{% static 'simpa/icons/forum.svg' %}"
+                         data-icone-ativo="{% static 'simpa/icons/forum-ativo.svg' %}"
+                         src="{% static 'simpa/icons/forum.svg' %}">
+                    <span>Fórum</span>
+                </a>
+                <a href="#turmas" data-secao="turmas">
+                    <img class="icone" alt=""
+                         data-icone="{% static 'simpa/icons/turmas.svg' %}"
+                         data-icone-ativo="{% static 'simpa/icons/turmas-ativo.svg' %}"
+                         src="{% static 'simpa/icons/turmas.svg' %}">
+                    <span>Turmas</span>
+                </a>
+                {% if not usuario.eh_aluno %}
+                <a href="#avisos" data-secao="avisos">
+                    <img class="icone" alt=""
+                         data-icone="{% static 'simpa/icons/avisos.svg' %}"
+                         data-icone-ativo="{% static 'simpa/icons/avisos-ativo.svg' %}"
+                         src="{% static 'simpa/icons/avisos.svg' %}">
+                    <span>Avisos</span>
+                </a>
+                {% endif %}
+            </div>
             <div class="grupo-comunidades">
                 <p class="rotulo">Suas comunidades</p>
                 <div class="lista-comunidades" id="listaComunidades"></div>
@@ -158,11 +151,6 @@
                 </label>
             </div>
             <div class="cabecalho-direita">
-                {% if usuario.autenticado %}
-                <span class="selo {% if usuario.eh_admin %}azul{% elif usuario.eh_professor %}roxo{% else %}neutro{% endif %}" id="papelCabecalho" title="Perfil de acesso atual">
-                    <span>{{ usuario.papel }}</span>
-                </span>
-                {% endif %}
                 <button class="botao-sincronizar" type="button" id="sincronizar" title="Sincronizar dados" aria-label="Sincronizar dados">
                     <img class="icone" src="{% static 'simpa/icons/sincronizar.svg' %}" alt="">
                 </button>
@@ -174,25 +162,31 @@
                             <span>{{ usuario.iniciais }}</span>
                         {% endif %}
                     </button>
+                    <!-- Menu do perfil (protótipo "Perfil"): foto, nome e papel; Perfil, Administração (admin) e Encerrar sessão -->
                     <div class="menu direita menu-perfil" id="menuPerfil" role="menu" hidden>
-                        <p class="menu-titulo small">{{ usuario.nome }}</p>
+                        <div class="menu-perfil-topo">
+                            <span class="avatar-perfil" id="menuPerfilAvatar" aria-hidden="true">
+                                {% if usuario.avatar_url %}<img src="{{ usuario.avatar_url }}" alt="">{% else %}<span>{{ usuario.iniciais }}</span>{% endif %}
+                            </span>
+                            <div class="menu-perfil-quem">
+                                <p class="menu-perfil-nome" id="menuPerfilNome">{{ usuario.nome }}</p>
+                                <p class="menu-perfil-papel">{{ usuario.papel }}</p>
+                            </div>
+                        </div>
                         {% if usuario.autenticado %}
-                        <p class="menu-subtitulo small">
-                            {{ usuario.papel }}{% if usuario.eh_aluno and usuario.ra %} · RA {{ usuario.ra }}{% endif %}
-                        </p>
-                        <button type="button" class="opcao" id="abrirMeuPerfil" role="menuitem"><span>Meu perfil</span></button>
+                        <button type="button" class="opcao" id="abrirMeuPerfil" role="menuitem"><span>Perfil</span></button>
                         {% if usuario.eh_admin %}
-                        <a href="/admin/" target="_blank" rel="noopener noreferrer" role="menuitem"><span>Administração do sistema</span></a>
+                        <a class="opcao" href="/admin/" target="_blank" rel="noopener noreferrer" role="menuitem"><span>Administração</span></a>
                         {% endif %}
                         {% endif %}
                         <hr>
                         {% if usuario.autenticado %}
                             <form method="post" action="{% url 'sair' %}">
                                 {% csrf_token %}
-                                <button type="submit" class="perigo" role="menuitem"><span>Sair</span></button>
+                                <button type="submit" class="opcao" role="menuitem"><span>Encerrar sessão</span></button>
                             </form>
                         {% else %}
-                            <a href="{% url 'login' %}" role="menuitem"><span>Entrar</span></a>
+                            <a class="opcao" href="{% url 'login' %}" role="menuitem"><span>Entrar</span></a>
                         {% endif %}
                     </div>
                 </div>
@@ -495,8 +489,8 @@
                             </div>
                             <label class="sr-only" for="postarTexto">Mensagem</label>
                             <textarea id="postarTexto" name="texto" rows="1" maxlength="3000" placeholder="O que está acontecendo?"></textarea>
-                            <button class="ferramenta enviar" type="submit" id="publicar" aria-label="Publicar" title="Publicar (Enter)" hidden>
-                                <img class="icone" src="{% static 'simpa/icons/direita.svg' %}" alt="">
+                            <button class="ferramenta enviar-postagem" type="submit" id="publicar" aria-label="Publicar" title="Publicar (Enter)" hidden>
+                                <img class="icone" src="{% static 'simpa/icons/enviar.svg' %}" alt="">
                             </button>
                         </div>
                         <input type="file" id="postarArquivo" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
@@ -504,8 +498,8 @@
                 </div>
 
                 <aside class="social-lateral" aria-label="Sobre a comunidade">
+                    <!-- Cartão da comunidade (protótipo): ícone, nome com selo, número de membros e configurações -->
                     <div class="cartao comunidade-cartao" id="comunidadeCartao">
-                        <div class="comunidade-banner" id="comunidadeBanner"></div>
                         <div class="comunidade-info">
                             <div class="comunidade-identidade">
                                 <span class="icone-comunidade" id="comunidadeIcone" aria-hidden="true"></span>
@@ -525,10 +519,6 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="comunidade-redes" id="comunidadeRedes">
-                            <a class="botao-acoes" id="redeInstagram" target="_blank" rel="noopener noreferrer" aria-label="Instagram do curso" title="Instagram do curso"><img class="icone" src="{% static 'simpa/icons/instagram.svg' %}" alt=""></a>
-                            <a class="botao-acoes" id="redeWhatsapp" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp do curso" title="WhatsApp do curso"><img class="icone" src="{% static 'simpa/icons/whatsapp.svg' %}" alt=""></a>
-                        </div>
                     </div>
 
                     <div class="cartao membros" aria-label="Membros">
@@ -542,9 +532,6 @@
         </section>
 
         <!-- ====================== SOCIAL → EXPLORAR ====================== -->
-        <section id="secao-explorar" data-secao-conteudo="explorar" aria-label="Explorar comunidades" hidden>
-            <div class="explorar" id="explorarLista" aria-live="polite"></div>
-        </section>
 
         <!-- ====================== ALUNO → MEU DESEMPENHO ====================== -->
         <section id="secao-meu-painel" data-secao-conteudo="meu-painel" aria-label="Meu desempenho" hidden>
@@ -619,17 +606,20 @@
             </div>
         </section>
 
-        <!-- ====================== INÍCIO → TURMAS E LOCAIS ====================== -->
-        <section id="secao-turmas" data-secao-conteudo="turmas" aria-label="Turmas e locais" hidden>
+        <!-- ====================== SOCIAL → TURMAS ====================== -->
+        <section id="secao-turmas" data-secao-conteudo="turmas" aria-label="Turmas" hidden>
             <div class="extras-pilha">
                 <div class="barra-ferramentas">
-                    <div class="chips" id="chipsCursoTurma" role="tablist" aria-label="Filtrar turmas por curso"></div>
+                    <div class="ancora">
+                        <button class="botao" type="button" id="filtrarTurmas" aria-haspopup="menu" aria-expanded="false">
+                            <img class="icone" src="{% static 'simpa/icons/filtrar.svg' %}" data-icone-ativo="{% static 'simpa/icons/filtrar-ativo.svg' %}" alt="">
+                            <span data-filtro-texto>Filtrar</span>
+                            <img class="icone" src="{% static 'simpa/icons/baixo.svg' %}" data-icone-ativo="{% static 'simpa/icons/baixo-ativo.svg' %}" alt="">
+                        </button>
+                        <div class="menu curso" role="menu" hidden></div>
+                    </div>
                     {% if usuario.eh_equipe %}
                     <div class="alunos-acoes">
-                        <button class="botao raio-10" type="button" id="novoLocal">
-                            <img class="icone" src="{% static 'simpa/icons/ver-no-mapa.svg' %}" alt="">
-                            <span>Novo local</span>
-                        </button>
                         <button class="botao botao-primario raio-10" type="button" id="novaTurma">
                             <img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt="">
                             <span>Nova turma</span>
@@ -640,9 +630,9 @@
 
                 <div class="turmas-grade" id="turmasGrade" aria-live="polite"></div>
 
-                <article class="cartao">
+                <article class="cartao turmas-locais">
                     <div class="barra-ferramentas">
-                        <h2 class="rotulo">Locais de aula cadastrados</h2>
+                        <h2 class="rotulo">Locais de aula</h2>
                         <span class="small" id="locaisResumo"></span>
                     </div>
                     <div class="locais-grade" id="locaisGrade"></div>
@@ -650,84 +640,70 @@
             </div>
         </section>
 
-        <!-- ====================== INÍCIO → AVISOS WHATSAPP ====================== -->
-        <section id="secao-avisos" data-secao-conteudo="avisos" aria-label="Avisos WhatsApp" hidden>
+        <!-- ====================== SOCIAL → AVISOS (WhatsApp Business) ====================== -->
+        <section id="secao-avisos" data-secao-conteudo="avisos" aria-label="Avisos" hidden>
             <div class="extras-pilha">
                 <div class="barra-ferramentas">
-                    <div class="barra-acoes">
-                        <span class="selo neutro" id="waStatusBadge"><span>Verificando integração…</span></span>
-                        <span class="small" id="waIntegracaoNome">Meta WhatsApp Business Cloud API</span>
-                    </div>
-                    <div class="alunos-acoes">
-                        <button class="botao raio-10" type="button" id="atualizarAvisos">
-                            <img class="icone" src="{% static 'simpa/icons/sincronizar.svg' %}" alt="">
-                            <span>Atualizar</span>
+                    <div class="ancora">
+                        <button class="botao" type="button" id="filtrarAvisosCurso" aria-haspopup="menu" aria-expanded="false">
+                            <img class="icone" src="{% static 'simpa/icons/filtrar.svg' %}" data-icone-ativo="{% static 'simpa/icons/filtrar-ativo.svg' %}" alt="">
+                            <span data-filtro-texto>Filtrar</span>
+                            <img class="icone" src="{% static 'simpa/icons/baixo.svg' %}" data-icone-ativo="{% static 'simpa/icons/baixo-ativo.svg' %}" alt="">
                         </button>
-                        <button class="botao botao-primario raio-10" type="button" id="novoAvisoWhatsapp">
-                            <img class="icone" src="{% static 'simpa/icons/whatsapp.svg' %}" alt="">
-                            <span>Novo aviso WhatsApp</span>
-                        </button>
+                        <div class="menu curso" role="menu" hidden></div>
                     </div>
+                    <button class="botao botao-primario raio-10" type="button" id="novoAvisoWhatsapp">
+                        <img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt="">
+                        <span>Novo aviso</span>
+                    </button>
                 </div>
 
-                <div class="kpis kpis-3">
-                    <article class="cartao kpi">
-                        <p class="rotulo">Notificações registradas</p>
-                        <p class="kpi-valor" id="waTotalLogs">—</p>
-                        <hr class="divisor">
-                        <div class="kpi-rodape"><span class="selo azul"><span>Auditoria ativa</span></span><span class="descricao">histórico completo no banco</span></div>
-                    </article>
-                    <article class="cartao kpi">
-                        <p class="rotulo">Grupos de turma</p>
-                        <p class="kpi-valor" id="waTotalGrupos">—</p>
-                        <hr class="divisor">
-                        <div class="kpi-rodape"><span class="selo roxo"><span>Convites oficiais</span></span><span class="descricao">links homologados pela Meta</span></div>
-                    </article>
-                    <article class="cartao kpi">
-                        <p class="rotulo">Canal de disparo</p>
-                        <p class="kpi-valor kpi-valor-texto" id="waModoTexto">—</p>
-                        <hr class="divisor">
-                        <div class="kpi-rodape"><span class="selo neutro" id="waCredSelo"><span>.env</span></span><span class="descricao" id="waModoDesc">link direto disponível sempre</span></div>
-                    </article>
-                </div>
-
-                <div class="avisos-grade">
-                    <article class="cartao cartao-tabela cartao-avisos">
-                        <div class="barra-ferramentas">
-                            <h2 class="rotulo">Histórico de avisos e alertas</h2>
-                            <span class="small" id="waLogsResumo"></span>
+                <article class="cartao cartao-tabela cartao-avisos">
+                    <h2 class="rotulo">Avisos e alertas</h2>
+                    <div class="barra-ferramentas">
+                        <div class="chips chips-suaves" id="chipsAvisos" role="tablist" aria-label="Filtrar avisos por status"></div>
+                        <div class="alunos-acoes">
+                            <button class="botao raio-10" type="button" id="exportarAvisos">
+                                <img class="icone" src="{% static 'simpa/icons/exportar.svg' %}" alt="">
+                                <span id="exportarAvisosTexto">Exportar</span>
+                            </button>
+                            <div class="ancora">
+                        <button class="botao" type="button" id="filtrarAvisosTipo" aria-haspopup="menu" aria-expanded="false">
+                            <img class="icone" src="{% static 'simpa/icons/filtrar.svg' %}" data-icone-ativo="{% static 'simpa/icons/filtrar-ativo.svg' %}" alt="">
+                            <span data-filtro-texto>Filtrar</span>
+                            <img class="icone" src="{% static 'simpa/icons/baixo.svg' %}" data-icone-ativo="{% static 'simpa/icons/baixo-ativo.svg' %}" alt="">
+                        </button>
+                        <div class="menu curso direita" role="menu" hidden></div>
+                    </div>
                         </div>
-                        <div class="tabela">
-                            <div class="tabela-linha linha-aviso tabela-cabecalho" role="row">
-                                <span class="rotulo">Destinatário</span>
-                                <span class="rotulo">Tipo / Mensagem</span>
-                                <span class="rotulo">Status</span>
-                                <span class="rotulo">Data</span>
-                                <span></span>
-                            </div>
-                            <div class="separador"></div>
-                            <div class="tabela-rolagem" id="linhasAvisos"></div>
+                    </div>
+                    <div class="tabela">
+                        <div class="tabela-linha linha-aviso tabela-cabecalho" role="row">
+                            <span><input type="checkbox" class="caixa" id="selecionarAvisos" aria-label="Selecionar todos os avisos"></span>
+                            <span class="rotulo">Aluno</span>
+                            <span class="rotulo">Mensagem</span>
+                            <span class="rotulo">Status</span>
+                            <button class="ordenavel ativo" type="button" id="ordenarAvisos" aria-label="Ordenar por data">Data <img class="icone-16" src="{% static 'simpa/icons/baixo-16.svg' %}" alt=""></button>
+                            <span></span>
+                            <span></span>
                         </div>
-                    </article>
-
-                    <article class="cartao cartao-grupos-wa">
-                        <h2 class="rotulo">Grupos de WhatsApp das turmas</h2>
-                        <p class="small avisos-nota" id="waPoliticaMeta">Carregando política oficial…</p>
-                        <hr class="divisor">
-                        <div class="grupos-wa-lista" id="gruposWaLista"></div>
-                    </article>
-                </div>
+                        <div class="separador"></div>
+                        <div class="tabela-rolagem" id="linhasAvisos"></div>
+                    </div>
+                </article>
             </div>
         </section>
 
-        <!-- ====================== SOCIAL → DÚVIDAS ====================== -->
-        <section id="secao-duvidas" data-secao-conteudo="duvidas" aria-label="Dúvidas da comunidade" hidden>
-            <div class="extras-pilha">
+        <!-- ====================== SOCIAL → FÓRUM (dúvidas) ====================== -->
+        <section id="secao-duvidas" data-secao-conteudo="duvidas" aria-label="Fórum" hidden>
+            <div class="extras-pilha duvidas-pilha">
                 <div class="barra-ferramentas">
-                    <div class="chips" id="chipsDuvidas" role="tablist" aria-label="Filtrar dúvidas">
-                        <button type="button" role="tab" class="chip ativo" data-filtro-duvida="todas" aria-selected="true"><span>Todas</span></button>
-                        <button type="button" role="tab" class="chip" data-filtro-duvida="abertas" aria-selected="false"><span>Em aberto</span></button>
-                        <button type="button" role="tab" class="chip" data-filtro-duvida="resolvidas" aria-selected="false"><span>Resolvidas</span></button>
+                    <div class="ancora">
+                        <button class="botao" type="button" id="filtrarDuvidas" aria-haspopup="menu" aria-expanded="false">
+                            <span data-filtro-texto>Todas</span>
+                            <img class="icone" src="{% static 'simpa/icons/baixo.svg' %}" data-icone-ativo="{% static 'simpa/icons/baixo-ativo.svg' %}" alt="">
+                        </button>
+                        <div class="menu curso" role="menu" hidden></div>
                     </div>
                     <button class="botao botao-primario raio-10" type="button" id="novaDuvida">
                         <img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt="">
@@ -1051,30 +1027,51 @@
     </div>
 </div>
 
-<!-- Modal: editar comunidade -->
+<!-- Modal: editar comunidade (protótipo): ícone, nome, descrição e gerenciar membros -->
 <div class="modal-fundo" id="modalEditarComunidade" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editarComunidadeTitulo">
         <p class="rotulo" id="editarComunidadeTitulo">Editar comunidade</p>
         <form class="formulario" id="formEditarComunidade" novalidate>
-            <button class="comunidade-banner enviar-imagem" type="button" id="editarBanner" aria-label="Enviar banner">
+            <button class="icone-comunidade grande enviar-imagem" type="button" id="editarIcone" aria-label="Enviar ícone da comunidade" title="Enviar ícone">
                 <span class="enviar-sobreposicao"><img class="icone" src="{% static 'simpa/icons/midia.svg' %}" alt=""><span>Enviar</span></span>
             </button>
-            <div class="editar-comunidade-linha">
-                <button class="icone-comunidade grande enviar-imagem" type="button" id="editarIcone" aria-label="Enviar ícone">
-                    <span class="enviar-sobreposicao"><img class="icone" src="{% static 'simpa/icons/midia.svg' %}" alt=""><span>Enviar</span></span>
+            <label class="campo"><span class="rotulo">Nome</span><input name="nome" maxlength="120" autocomplete="off"><span class="erro" data-erro="nome"></span></label>
+            <label class="campo"><span class="rotulo">Descrição</span><input name="descricao" maxlength="255" autocomplete="off" placeholder="Insira uma descrição para a comunidade"></label>
+            <div class="gerenciar" id="gerenciarMembrosBloco">
+                <span class="rotulo" id="gerenciarMembrosRotulo">Gerenciar membros</span>
+                <label class="pesquisa largo">
+                    <img class="icone" src="{% static 'simpa/icons/pesquisar.svg' %}" alt="">
+                    <span class="sr-only">Pesquisar membros</span>
+                    <input type="search" id="buscaGerenciar" placeholder="Pesquisar membros" autocomplete="off">
+                </label>
+                <div class="gerenciar-membros" id="gerenciarMembros" role="group" aria-labelledby="gerenciarMembrosRotulo"></div>
+                <button class="botao-lateral ver-tudo" type="button" id="verTodosMembros" hidden>
+                    <img class="icone" src="{% static 'simpa/icons/lista.svg' %}" alt=""><span>Ver tudo</span>
                 </button>
-                <label class="campo"><span class="rotulo">Nome</span><input name="nome" maxlength="120" autocomplete="off"><span class="erro" data-erro="nome"></span></label>
             </div>
-            <label class="campo"><span class="rotulo">Instagram do curso</span><input name="instagram" type="url" maxlength="300" autocomplete="off" placeholder="https://instagram.com/…"><span class="erro" data-erro="instagram"></span></label>
-            <label class="campo"><span class="rotulo">WhatsApp do curso</span><input name="whatsapp" type="url" maxlength="300" autocomplete="off" placeholder="https://chat.whatsapp.com/…"><span class="erro" data-erro="whatsapp"></span></label>
-            <input type="file" id="arquivoBanner" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
             <input type="file" id="arquivoIcone" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
             <p class="erro-geral" data-erro="geral"></p>
             <div class="modal-acoes">
-                <button class="botao botao-secundario" type="button" data-fechar><span>Cancelar</span></button>
+                <button class="botao" type="button" data-fechar><span>Cancelar</span></button>
                 <button class="botao botao-primario compacto" type="submit" id="salvarEdicaoComunidade"><span>Salvar</span></button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- Modal: Gerenciar membros → "Ver tudo" (abre por cima do Editar comunidade; o X volta para ele) -->
+<div class="modal-fundo" id="modalGerenciarMembros" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gerenciarTodosTitulo">
+        <div class="modal-titulo">
+            <p class="rotulo" id="gerenciarTodosTitulo">Gerenciar membros</p>
+            <button class="botao-fechar" type="button" data-fechar-gerenciar aria-label="Voltar para Editar comunidade"><img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt=""></button>
+        </div>
+        <label class="pesquisa largo">
+            <img class="icone" src="{% static 'simpa/icons/pesquisar.svg' %}" alt="">
+            <span class="sr-only">Pesquisar membros</span>
+            <input type="search" id="buscaGerenciarTodos" placeholder="Pesquisar membros" autocomplete="off">
+        </label>
+        <div class="gerenciar-membros todos" id="gerenciarTodos" role="group" aria-labelledby="gerenciarTodosTitulo"></div>
     </div>
 </div>
 
@@ -1160,28 +1157,24 @@
     </div>
 </div>
 
-<!-- Modal: enviar aviso via WhatsApp -->
+<!-- Modal: Novo aviso (protótipo "Avisos"): aluno e curso opcionais, destinatário, telefone, tipo e mensagem.
+     Depois de registrar, o resultado traz o botão para abrir a conversa no WhatsApp. -->
 <div class="modal-fundo" id="modalWhatsapp" hidden>
-    <div class="modal largo" role="dialog" aria-modal="true" aria-labelledby="waModalTitulo">
-        <div class="modal-titulo">
-            <div class="modal-cabecalho">
-                <p class="rotulo" id="waModalTitulo">Enviar aviso via WhatsApp</p>
-                <p class="small">Registra auditoria no SIMPA e dispara pela Meta Cloud API ou gera link direto.</p>
-            </div>
-            <button class="botao-fechar" type="button" data-fechar aria-label="Fechar"><img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt=""></button>
-        </div>
+    <div class="modal modal-formulario" role="dialog" aria-modal="true" aria-labelledby="waModalTitulo" aria-describedby="waModalNota">
+        <p class="rotulo" id="waModalTitulo">Novo aviso</p>
+        <p class="sr-only" id="waModalNota">O aviso fica registrado no SIMPA e é enviado pelo WhatsApp Business ou pelo link direto.</p>
         <form class="formulario" id="formWhatsapp" novalidate>
             <div class="form-duas-colunas">
                 <label class="campo-selecao largo"><span class="rotulo">Aluno (opcional)</span>
-                    <select class="selecao" id="waAlunoSelect" name="aluno_id" hidden><option value="">Selecionar ou preencher manualmente</option></select>
+                    <select class="selecao" id="waAlunoSelect" name="aluno_id" hidden><option value="">Selecionar</option></select>
                 </label>
-                <label class="campo-selecao largo"><span class="rotulo">Turma (opcional)</span>
-                    <select class="selecao" id="waTurmaSelect" name="turma_id" hidden><option value="">Nenhuma</option></select>
+                <label class="campo-selecao largo"><span class="rotulo">Curso (opcional)</span>
+                    <select class="selecao" id="waCursoSelect" name="curso" hidden><option value="">Todos os cursos</option></select>
                 </label>
             </div>
             <div class="form-duas-colunas">
                 <label class="campo"><span class="rotulo">Destinatário</span><input name="destinatario_nome" required maxlength="150" autocomplete="off" placeholder="Nome do aluno ou responsável"><span class="erro" data-erro="destinatario_nome"></span></label>
-                <label class="campo"><span class="rotulo">WhatsApp com DDD</span><input name="destinatario_telefone" required maxlength="30" autocomplete="off" placeholder="62999999999"><span class="erro" data-erro="destinatario_telefone"></span></label>
+                <label class="campo"><span class="rotulo">Telefone</span><input name="destinatario_telefone" type="tel" required maxlength="30" autocomplete="off" placeholder="(11) 98765-4321"><span class="erro" data-erro="destinatario_telefone"></span></label>
             </div>
             <label class="campo-selecao largo"><span class="rotulo">Tipo de aviso</span>
                 <select class="selecao" id="waTipo" name="tipo_notificacao" hidden>
@@ -1191,51 +1184,49 @@
                 </select>
             </label>
             <label class="campo"><span class="rotulo">Mensagem</span>
-                <textarea class="campo-textarea" name="mensagem" rows="4" maxlength="1000" placeholder="Escreva o aviso ou deixe para usar o modelo padrão de acompanhamento"></textarea>
+                <textarea name="mensagem" rows="2" maxlength="1000" placeholder="Escreva o aviso ou deixe em branco para usar o modelo padrão de acompanhamento"></textarea>
                 <span class="erro" data-erro="mensagem"></span>
             </label>
             <div class="wa-resultado" id="waResultado" hidden></div>
             <p class="erro-geral" data-erro="geral"></p>
             <div class="modal-acoes">
-                <button class="botao botao-secundario" type="button" data-fechar><span>Fechar</span></button>
-                <button class="botao botao-primario compacto" type="submit" id="enviarWhatsappBtn"><span>Registrar e enviar</span></button>
+                <button class="botao" type="button" data-fechar><span>Cancelar</span></button>
+                <button class="botao botao-primario compacto" type="submit" id="enviarWhatsappBtn"><span>Registrar</span></button>
             </div>
         </form>
     </div>
 </div>
 
-<!-- Modal: nova/editar turma -->
+<!-- Modal: Nova turma / Editar turma (protótipo "Turmas"): curso, disciplina e código, mentores, local e horário
+     ("Quinta-feira, 19h") e o link do grupo de WhatsApp. O período sai do código (ES0404-2026.2-A → 2026/2). -->
 <div class="modal-fundo" id="modalTurma" hidden>
-    <div class="modal largo" role="dialog" aria-modal="true" aria-labelledby="turmaModalTitulo">
-        <div class="modal-titulo">
-            <p class="rotulo" id="turmaModalTitulo">Nova turma</p>
-            <button class="botao-fechar" type="button" data-fechar aria-label="Fechar"><img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt=""></button>
-        </div>
+    <div class="modal modal-formulario" role="dialog" aria-modal="true" aria-labelledby="turmaModalTitulo">
+        <p class="rotulo" id="turmaModalTitulo">Nova turma</p>
         <form class="formulario" id="formTurma" novalidate>
             <div class="form-duas-colunas">
-                <label class="campo"><span class="rotulo">Nome da disciplina / turma</span><input name="nome" required maxlength="150" placeholder="Ex.: Aprendizado de Máquina"><span class="erro" data-erro="nome"></span></label>
-                <label class="campo"><span class="rotulo">Código</span><input name="codigo" required maxlength="30" placeholder="Ex.: IA401"><span class="erro" data-erro="codigo"></span></label>
+                <label class="campo-selecao largo"><span class="rotulo">Curso</span>
+                    <select class="selecao" id="turmaCursoSelect" name="curso" hidden></select>
+                    <span class="erro" data-erro="curso"></span>
+                </label>
             </div>
             <div class="form-duas-colunas">
-                <label class="campo"><span class="rotulo">Curso</span><input name="curso" required list="listaCursos" maxlength="150"><span class="erro" data-erro="curso"></span></label>
-                <label class="campo"><span class="rotulo">Período</span><input name="periodo" required maxlength="30" placeholder="2026/2"><span class="erro" data-erro="periodo"></span></label>
+                <label class="campo"><span class="rotulo">Disciplina</span><input name="nome" required maxlength="150" autocomplete="off" placeholder="Nome da disciplina"><span class="erro" data-erro="nome"></span></label>
+                <label class="campo"><span class="rotulo">Código</span><input name="codigo" required maxlength="30" autocomplete="off" placeholder="Ex.: ES0404-2026.2-A"><span class="erro" data-erro="codigo"></span></label>
             </div>
             <div class="form-duas-colunas">
-                <label class="campo"><span class="rotulo">Professor</span><input name="professor" maxlength="150" placeholder="Nome do docente"></label>
-                <label class="campo"><span class="rotulo">Carga horária (h)</span><input name="carga_horaria" type="number" min="1" value="60"></label>
+                <label class="campo"><span class="rotulo">Mentores</span><input name="professor" maxlength="150" autocomplete="off" placeholder="Nome do professor"></label>
             </div>
             <div class="form-duas-colunas">
-                <label class="campo"><span class="rotulo">Dia da semana</span><input name="dia_semana" maxlength="50" placeholder="Segunda-feira" value="Segunda-feira"></label>
-                <label class="campo"><span class="rotulo">Horário</span><input name="horario" maxlength="100" placeholder="19:00 - 22:30" value="19:00 - 22:30"></label>
+                <label class="campo-selecao largo"><span class="rotulo">Local</span>
+                    <select class="selecao" id="turmaLocalSelect" name="local_aula" hidden><option value="">Não definido</option></select>
+                </label>
+                <label class="campo"><span class="rotulo">Horário</span><input name="quando" maxlength="150" autocomplete="off" placeholder="Ex.: Quinta-feira, 19h"><span class="erro" data-erro="horario"></span></label>
             </div>
-            <label class="campo-selecao largo"><span class="rotulo">Local de aula</span>
-                <select class="selecao" id="turmaLocalSelect" name="local_aula" hidden><option value="">Sem local alocado</option></select>
-            </label>
-            <label class="campo"><span class="rotulo">Link do grupo de WhatsApp</span><input name="link_grupo_whatsapp" type="url" maxlength="300" placeholder="https://chat.whatsapp.com/…"><span class="erro" data-erro="link_grupo_whatsapp"></span></label>
+            <label class="campo"><span class="rotulo">WhatsApp</span><input name="link_grupo_whatsapp" type="url" maxlength="300" autocomplete="off" placeholder="Insira o link do grupo"><span class="erro" data-erro="link_grupo_whatsapp"></span></label>
             <p class="erro-geral" data-erro="geral"></p>
             <div class="modal-acoes">
-                <button class="botao botao-secundario" type="button" data-fechar><span>Cancelar</span></button>
-                <button class="botao botao-primario compacto" type="submit" id="salvarTurmaBtn"><span>Salvar</span></button>
+                <button class="botao" type="button" data-fechar><span>Cancelar</span></button>
+                <button class="botao botao-primario compacto" type="submit" id="salvarTurmaBtn"><span>Registrar</span></button>
             </div>
         </form>
     </div>
@@ -1245,7 +1236,7 @@
 <div class="modal-fundo" id="modalLocal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="localModalTitulo">
         <div class="modal-titulo">
-            <p class="rotulo" id="localModalTitulo">Novo local de aula</p>
+            <p class="rotulo" id="localModalTitulo">Editar local de aula</p>
             <button class="botao-fechar" type="button" data-fechar aria-label="Fechar"><img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt=""></button>
         </div>
         <form class="formulario" id="formLocal" novalidate>
@@ -1317,36 +1308,64 @@
     </div>
 </div>
 
-<!-- Modal: meu perfil e avatar (IE01) -->
+<!-- Modal "Perfil e preferências" (IE01, protótipo "Perfil"). Clicar na foto troca a foto de perfil. -->
 <div class="modal-fundo" id="modalPerfil" hidden>
-    <div class="modal largo" role="dialog" aria-modal="true" aria-labelledby="perfilModalTitulo">
-        <div class="modal-titulo">
-            <p class="rotulo" id="perfilModalTitulo">Meu perfil e preferências</p>
-            <button class="botao-fechar" type="button" data-fechar aria-label="Fechar"><img class="icone" src="{% static 'simpa/icons/fechar.svg' %}" alt=""></button>
-        </div>
+    <div class="modal modal-perfil" role="dialog" aria-modal="true" aria-labelledby="perfilModalTitulo">
+        <p class="rotulo" id="perfilModalTitulo">Perfil e preferências</p>
         <form class="formulario" id="formPerfil" novalidate>
             <div class="perfil-modal-topo">
-                <span class="avatar-pessoa" id="perfilModalAvatar">{{ usuario.iniciais }}</span>
-                <div>
-                    <p id="perfilModalNome">{{ usuario.nome }}</p>
-                    <p class="small" id="perfilModalEmail"></p>
+                <button type="button" class="avatar-perfil grande" id="perfilModalAvatar" aria-label="Trocar foto de perfil" title="Trocar foto">
+                    {% if usuario.avatar_url %}<img src="{{ usuario.avatar_url }}" alt="">{% else %}<span>{{ usuario.iniciais }}</span>{% endif %}
+                    <span class="avatar-trocar" aria-hidden="true"><img class="icone" src="{% static 'simpa/icons/midia.svg' %}" alt=""><span>Enviar</span></span>
+                </button>
+                <input type="file" id="perfilModalArquivo" accept="image/png,image/jpeg,image/webp" hidden>
+                <div class="perfil-modal-quem">
+                    <p><span class="perfil-modal-nome" id="perfilModalNome">{{ usuario.nome }}</span> <span class="cinza" id="perfilModalUsuario">@{{ usuario.username }}</span></p>
+                    <p class="cinza">{{ usuario.papel }}</p>
                 </div>
             </div>
-            <label class="campo"><span class="rotulo">URL da foto de perfil (avatar)</span><input name="avatar_url" type="url" maxlength="500" placeholder="https://…"><span class="erro" data-erro="avatar_url"></span></label>
+            <label class="campo"><span class="rotulo">Descrição</span><textarea name="biografia" rows="3" maxlength="500" placeholder="Conte brevemente sobre sua atuação ou curso"></textarea></label>
+            <label class="campo"><span class="rotulo">Instituição</span><input name="instituicao" maxlength="150" placeholder="Universidade Evangélica de Goiás"></label>
             <div class="form-duas-colunas">
-                <label class="campo"><span class="rotulo">Telefone / WhatsApp</span><input name="telefone" maxlength="30" placeholder="(62) 99999-9999"></label>
-                <label class="campo"><span class="rotulo">Matrícula / RA</span><input name="matricula_ra" maxlength="30"></label>
+                <label class="campo"><span class="rotulo">Cidade</span><input name="cidade" maxlength="100" placeholder="Anápolis"></label>
+                <label class="campo-selecao largo"><span class="rotulo">Estado / UF</span>
+                    <select class="selecao" hidden name="uf" id="perfilUf">
+                        <option value="AC">Acre</option>
+                        <option value="AL">Alagoas</option>
+                        <option value="AP">Amapá</option>
+                        <option value="AM">Amazonas</option>
+                        <option value="BA">Bahia</option>
+                        <option value="CE">Ceará</option>
+                        <option value="DF">Distrito Federal</option>
+                        <option value="ES">Espírito Santo</option>
+                        <option value="GO" selected>Goiás</option>
+                        <option value="MA">Maranhão</option>
+                        <option value="MT">Mato Grosso</option>
+                        <option value="MS">Mato Grosso do Sul</option>
+                        <option value="MG">Minas Gerais</option>
+                        <option value="PA">Pará</option>
+                        <option value="PB">Paraíba</option>
+                        <option value="PR">Paraná</option>
+                        <option value="PE">Pernambuco</option>
+                        <option value="PI">Piauí</option>
+                        <option value="RJ">Rio de Janeiro</option>
+                        <option value="RN">Rio Grande do Norte</option>
+                        <option value="RS">Rio Grande do Sul</option>
+                        <option value="RO">Rondônia</option>
+                        <option value="RR">Roraima</option>
+                        <option value="SC">Santa Catarina</option>
+                        <option value="SP">São Paulo</option>
+                        <option value="SE">Sergipe</option>
+                        <option value="TO">Tocantins</option>
+                    </select>
+                </label>
             </div>
-            <div class="form-duas-colunas">
-                <label class="campo"><span class="rotulo">Curso</span><input name="curso" list="listaCursos" maxlength="150"></label>
-                <label class="campo"><span class="rotulo">Cidade</span><input name="cidade" maxlength="100"></label>
-            </div>
-            <label class="campo"><span class="rotulo">Biografia</span><textarea class="campo-textarea" name="biografia" rows="3" maxlength="500" placeholder="Conte brevemente sobre sua atuação ou curso"></textarea></label>
-            <label class="selecionar-todos"><input type="checkbox" class="caixa" name="notificacoes_whatsapp"><span class="small">Aceitar receber alertas acadêmicos via WhatsApp</span></label>
+            <label class="campo"><span class="rotulo">Telefone</span><input name="telefone" type="tel" maxlength="30" autocomplete="tel" placeholder="(11) 98765-4321"><span class="erro" data-erro="telefone"></span></label>
+            <label class="selecionar-todos"><input type="checkbox" class="caixa" name="notificacoes_whatsapp"><span>Receber alertas acadêmicos via WhatsApp</span></label>
             <p class="erro-geral" data-erro="geral"></p>
             <div class="modal-acoes">
-                <button class="botao botao-secundario" type="button" data-fechar><span>Cancelar</span></button>
-                <button class="botao botao-primario compacto" type="submit" id="salvarPerfilBtn"><span>Salvar perfil</span></button>
+                <button class="botao" type="button" data-fechar><span>Cancelar</span></button>
+                <button class="botao botao-primario compacto" type="submit" id="salvarPerfilBtn"><span>Salvar</span></button>
             </div>
         </form>
     </div>
@@ -1355,7 +1374,7 @@
 <div class="dica" id="dica" hidden></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script>window.SIMPA_USUARIO = { papel: "{{ usuario.papel|escapejs }}", eh_admin: {{ usuario.eh_admin|yesno:"true,false" }}, eh_professor: {{ usuario.eh_professor|yesno:"true,false" }}, eh_equipe: {{ usuario.eh_equipe|yesno:"true,false" }}, eh_aluno: {{ usuario.eh_aluno|yesno:"true,false" }}, ra: "{{ usuario.ra|escapejs }}", curso: "{{ usuario.curso|escapejs }}" };</script>
+<script>window.SIMPA_USUARIO = { papel: "{{ usuario.papel|escapejs }}", username: "{{ usuario.username|escapejs }}", eh_admin: {{ usuario.eh_admin|yesno:"true,false" }}, eh_professor: {{ usuario.eh_professor|yesno:"true,false" }}, eh_equipe: {{ usuario.eh_equipe|yesno:"true,false" }}, eh_aluno: {{ usuario.eh_aluno|yesno:"true,false" }}, ra: "{{ usuario.ra|escapejs }}", curso: "{{ usuario.curso|escapejs }}" };</script>
 <script>window.SIMPA_VENDOR = { htmlToImage: "{% static 'simpa/vendor/html-to-image.js' %}", jspdf: "{% static 'simpa/vendor/jspdf.umd.min.js' %}" };</script>
 <script src="{% static 'simpa/movimento.js' %}?v={{ versao_estaticos }}"></script>
 <script src="{% static 'simpa/painel.js' %}?v={{ versao_estaticos }}"></script>

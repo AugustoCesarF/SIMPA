@@ -27,6 +27,7 @@ def _usuario_contexto(request):
             "eh_equipe": False,
             "eh_aluno": False,
             "papel": "Visitante",
+            "username": "",
             "ra": "",
             "curso": "",
         }
@@ -56,6 +57,7 @@ def _usuario_contexto(request):
         "eh_equipe": eh_equipe,
         "eh_aluno": eh_aluno,
         "papel": papel,
+        "username": user.username,
         "ra": ra,
         "curso": curso,
     }

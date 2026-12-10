@@ -1,3 +1,7 @@
+import secrets
+
+from django.conf import settings
+from django.core.files.storage import default_storage
 from rest_framework import viewsets, filters, status, permissions
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -23,7 +27,7 @@ class IsAuthorOrReadOnly(permissions.BasePermission):
     def has_object_permission(self, request, view, obj):
         if request.method in permissions.SAFE_METHODS:
             return True
-        if getattr(view, "action", None) == "responder":
+        if getattr(view, "action", None) in ("responder", "apoiar"):
             return True
         return obj.autor == request.user or request.user.is_staff
 
@@ -52,6 +56,63 @@ class PerfilUsuarioView(APIView):
 
     def patch(self, request):
         return self.put(request)
+
+
+class PerfilAvatarView(APIView):
+    """
+    IE01 — Foto de perfil enviada pelo próprio usuário (clique no avatar do modal "Perfil e preferências").
+
+    POST (multipart, campo "arquivo"): PNG, JPEG ou WebP de até 2 MB. A interface já reduz a foto para
+    256 × 256 antes de enviar. O tipo é conferido pelos primeiros bytes do arquivo (não pela extensão),
+    e o nome é gerado aqui — nada do nome enviado chega ao disco. A foto anterior enviada é apagada.
+    DELETE: remove a foto enviada e volta para as iniciais.
+    """
+    permission_classes = [IsAuthenticated]
+    TAMANHO_MAX = 2 * 1024 * 1024
+    PASTA = "avatares"
+
+    @staticmethod
+    def _tipo(cabecalho):
+        if cabecalho.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "png"
+        if cabecalho.startswith(b"\xff\xd8\xff"):
+            return "jpg"
+        if cabecalho[:4] == b"RIFF" and cabecalho[8:12] == b"WEBP":
+            return "webp"
+        return None
+
+    def _apagar_anterior(self, perfil):
+        prefixo = settings.MEDIA_URL.rstrip("/") + f"/{self.PASTA}/"
+        if perfil.avatar_url and perfil.avatar_url.startswith(prefixo):
+            nome = perfil.avatar_url[len(settings.MEDIA_URL.rstrip("/")) + 1:]
+            if default_storage.exists(nome):
+                default_storage.delete(nome)
+
+    def post(self, request):
+        arquivo = request.FILES.get("arquivo")
+        if not arquivo:
+            return Response({"detail": "Escolha uma imagem."}, status=status.HTTP_400_BAD_REQUEST)
+        if arquivo.size > self.TAMANHO_MAX:
+            return Response({"detail": "A imagem deve ter no máximo 2 MB."}, status=status.HTTP_400_BAD_REQUEST)
+        cabecalho = arquivo.read(16)
+        arquivo.seek(0)
+        extensao = self._tipo(cabecalho)
+        if not extensao:
+            return Response({"detail": "Use uma imagem PNG, JPG ou WebP."}, status=status.HTTP_400_BAD_REQUEST)
+
+        perfil, _ = PerfilUsuario.objects.get_or_create(user=request.user)
+        self._apagar_anterior(perfil)
+        nome = default_storage.save(f"{self.PASTA}/u{request.user.pk}-{secrets.token_hex(6)}.{extensao}", arquivo)
+        perfil.avatar_url = settings.MEDIA_URL.rstrip("/") + "/" + nome
+        perfil.save(update_fields=["avatar_url", "atualizado_em"])
+        return Response(PerfilUsuarioSerializer(perfil).data, status=status.HTTP_200_OK)
+
+    def delete(self, request):
+        perfil, _ = PerfilUsuario.objects.get_or_create(user=request.user)
+        self._apagar_anterior(perfil)
+        perfil.avatar_url = ""
+        perfil.save(update_fields=["avatar_url", "atualizado_em"])
+        return Response(PerfilUsuarioSerializer(perfil).data, status=status.HTTP_200_OK)
 
 
 # ---------------------------------------------------------------------------
@@ -97,6 +158,18 @@ class TopicoDuvidaViewSet(viewsets.ModelViewSet):
         topico.save()
         return Response({"resolvido": topico.resolvido, "mensagem": "Status do tópico atualizado com sucesso."}, status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=["post"], url_path="apoiar")
+    def apoiar(self, request, pk=None):
+        """Seta para cima do Fórum: apoia a dúvida (ou retira o apoio)."""
+        topico = self.get_object()
+        if topico.apoios.filter(pk=request.user.pk).exists():
+            topico.apoios.remove(request.user)
+            apoiei = False
+        else:
+            topico.apoios.add(request.user)
+            apoiei = True
+        return Response({"apoiei": apoiei, "total_apoios": topico.apoios.count()}, status=status.HTTP_200_OK)
+
 
 class RespostaDuvidaViewSet(viewsets.ModelViewSet):
     """
@@ -123,7 +196,7 @@ class WhatsAppNotificacaoView(APIView):
     def get(self, request):
         """Retorna o status da integração e os logs recentes de notificação."""
         service = WhatsAppService()
-        logs = LogNotificacaoWhatsApp.objects.all()[:30]
+        logs = LogNotificacaoWhatsApp.objects.select_related("estudante", "turma").all()[:200]
         serializer = LogNotificacaoWhatsAppSerializer(logs, many=True)
         turmas_whatsapp = list(
             Turma.objects.filter(ativa=True)
@@ -193,3 +266,22 @@ class WhatsAppNotificacaoView(APIView):
         )
 
         return Response(resultado, status=status.HTTP_200_OK if resultado.get("sucesso") else status.HTTP_502_BAD_GATEWAY)
+
+
+class WhatsAppAvisoStatusView(APIView):
+    """
+    IE03 — Avisos: marca um aviso como concluído (enviado pelo link direto do WhatsApp)
+    ou o devolve para pendente. Os avisos não são apagados: o histórico é a auditoria.
+    """
+    permission_classes = [IsEquipe]
+
+    def post(self, request, pk):
+        log = LogNotificacaoWhatsApp.objects.filter(pk=pk).first()
+        if log is None:
+            return Response({"error": "Aviso não encontrado."}, status=status.HTTP_404_NOT_FOUND)
+        if log.status_envio == "ENVIADO":
+            return Response({"error": "Este aviso já foi enviado pela API oficial."}, status=status.HTTP_400_BAD_REQUEST)
+        concluido = bool(request.data.get("concluido", True))
+        log.status_envio = "CONCLUIDO_MANUAL" if concluido else "PENDENTE_AUTORIZACAO_API"
+        log.save(update_fields=["status_envio"])
+        return Response(LogNotificacaoWhatsAppSerializer(log).data, status=status.HTTP_200_OK)

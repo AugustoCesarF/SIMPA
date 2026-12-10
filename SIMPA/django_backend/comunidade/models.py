@@ -16,6 +16,7 @@ class PerfilUsuario(models.Model):
     )
     biografia = models.TextField(blank=True, default="", help_text="Breve descrição ou bio do usuário")
     telefone = models.CharField(max_length=30, blank=True, default="", help_text="Telefone / WhatsApp com DDD")
+    instituicao = models.CharField(max_length=150, blank=True, default="Universidade Evangélica de Goiás")
     cidade = models.CharField(max_length=100, blank=True, default="Anápolis")
     uf = models.CharField(max_length=2, blank=True, default="GO")
     matricula_ra = models.CharField(max_length=30, blank=True, default="", help_text="RA ou identificação funcional")
@@ -58,6 +59,8 @@ class TopicoDuvida(models.Model):
     )
     disciplina_nome = models.CharField(max_length=150, blank=True, default="", help_text="Nome da disciplina")
     resolvido = models.BooleanField(default=False)
+    # "Apoiar" (seta para cima do Fórum): quem também tem a mesma dúvida
+    apoios = models.ManyToManyField(User, blank=True, related_name="duvidas_apoiadas")
     criado_em = models.DateTimeField(auto_now_add=True)
     atualizado_em = models.DateTimeField(auto_now=True)
 
@@ -117,7 +120,8 @@ class LogNotificacaoWhatsApp(models.Model):
     status_envio = models.CharField(
         max_length=60,
         default="PENDENTE_AUTORIZACAO_API",
-        help_text="Status do envio: ENVIADO, PENDENTE_AUTORIZACAO_API ou ERRO",
+        help_text="Status do envio: ENVIADO, PENDENTE_AUTORIZACAO_API, ERRO_API ou CONCLUIDO_MANUAL "
+                  "(enviado pelo link direto e marcado como concluído no painel de Avisos)",
     )
     meta_message_id = models.CharField(max_length=120, blank=True, default="")
     resposta_api = models.TextField(blank=True, default="")
@@ -220,6 +224,23 @@ class MembroComunidade(models.Model):
         verbose_name = "Membro de comunidade"
         verbose_name_plural = "Membros de comunidades"
         constraints = [models.UniqueConstraint(fields=["comunidade", "estudante"], name="membro_unico_por_comunidade")]
+
+
+class RemocaoMembro(models.Model):
+    """Aluno do curso vinculado tirado da comunidade em "Gerenciar membros" (ele volta se for adicionado de novo)."""
+    comunidade = models.ForeignKey(Comunidade, on_delete=models.CASCADE, related_name="remocoes")
+    estudante = models.ForeignKey("estudantes.Estudante", on_delete=models.CASCADE, related_name="remocoes_comunidade")
+    removido_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    removido_em = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.estudante} fora de {self.comunidade}"
+
+    class Meta:
+        ordering = ["removido_em"]
+        verbose_name = "Remoção de membro"
+        verbose_name_plural = "Remoções de membros"
+        constraints = [models.UniqueConstraint(fields=["comunidade", "estudante"], name="remocao_unica_por_comunidade")]
 
 
 class ParticipanteComunidade(models.Model):

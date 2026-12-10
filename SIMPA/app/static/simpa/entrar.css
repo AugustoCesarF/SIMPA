@@ -22,17 +22,23 @@ body {
 }
 button, input { font: inherit; color: inherit; }
 a { color: inherit; }
-/* Plano de fundo animado (o mesmo do Painel): gradiente em CSS por baixo e o gradiente "sheen" por cima */
-.fundo-gradiente {
-    position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
-    background:
-        radial-gradient(120% 80% at 80% 0%, rgba(142, 145, 147, 0.10), transparent 60%),
-        radial-gradient(90% 70% at 10% 100%, rgba(45, 49, 51, 0.55), transparent 70%),
-        linear-gradient(160deg, #1E2123 0%, #191C1E 55%, #1E2123 100%);
+/* Login do protótipo: fundo liso Noite, cartão à esquerda (69px da borda em 1440px) e a logo cromada
+   gigante à direita, cortada pela borda da tela (x 617,5 · y -24 · 1440 × 1071 num quadro de 1440 × 1024). */
+body { justify-content: flex-start; padding: 24px clamp(24px, 4.8vw, 69px); overflow: hidden; }
+.acesso { position: relative; z-index: 1; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); }
+.logo-cromada {
+    position: fixed; z-index: 0; pointer-events: none;
+    left: 42.88vw; top: -2.34vh; height: 104.58vh; width: 140.62vh; /* proporção 1440 × 1071 */
+    /* Fallback sem WebGL: a logo como máscara sobre faixas Noite/Azul que deslizam devagar */
+    -webkit-mask: url("icons/logo-simpa.svg") no-repeat 0 0 / 100% 100%;
+    mask: url("icons/logo-simpa.svg") no-repeat 0 0 / 100% 100%;
+    background: linear-gradient(120deg, #191C1E 0%, #2563EB 18%, #191C1E 30%, #191C1E 45%, #2563EB 58%, #2563EB 66%, #191C1E 80%, #2563EB 100%) 0 0 / 220% 220%;
+    animation: logo-cromada-luz 24s var(--ease-suave) infinite alternate;
 }
-.fundo-gradiente iframe { width: 100%; height: 100%; border: 0; display: block; opacity: 0; transition: opacity var(--dur-grafico) var(--ease-suave); }
-.fundo-gradiente iframe.carregado { opacity: 1; }
-.acesso { box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); }
+@keyframes logo-cromada-luz { to { background-position: 100% 100%; } }
+.logo-cromada canvas { position: absolute; display: none; }
+.logo-cromada.webgl { -webkit-mask: none; mask: none; background: none; animation: none; }
+.logo-cromada.webgl canvas { display: block; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Cartão: 417px, padding 24, espaço 24, raio 12 */
@@ -117,10 +123,14 @@ a { color: inherit; }
 .aviso.sucesso, .aviso.info { background: var(--azul-20); color: #93b4ff; }
 .voltar { align-self: center; }
 
+@media (max-width: 760px) {
+    body { justify-content: center; overflow-y: auto; }
+    .logo-cromada { left: 18vw; opacity: 0.5; }
+}
 @media (max-width: 480px) {
     body { padding: 16px; align-items: flex-start; padding-top: 48px; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .acesso { animation: none; }
+    .acesso, .logo-cromada { animation: none; }
     .caixa img, .entrada, .botao { transition: none; }
 }

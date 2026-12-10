@@ -11,7 +11,8 @@
     <link rel="stylesheet" href="{% static 'simpa/entrar.css' %}?v={{ versao_estaticos }}">
 </head>
 <body>
-{% include "partes/fundo_gradiente.html" %}
+    <!-- Logo cromada do protótipo no fundo (efeito "Chromatic metal" com iluminação lenta, em WebGL; sem WebGL fica a versão em CSS) -->
+    <div class="logo-cromada" data-logo="{% static 'simpa/icons/logo-simpa.svg' %}" aria-hidden="true"><canvas></canvas></div>
     <main class="acesso" aria-labelledby="tituloAcesso">
         <img class="acesso-logo" src="{% static 'simpa/icons/logo-simpa.svg' %}" width="46" height="34" alt="SIMPA">
         <h1 id="tituloAcesso">{% block cabecalho %}Faça login{% endblock %}</h1>
@@ -20,6 +21,7 @@
         {% endfor %}
         {% block conteudo %}{% endblock %}
     </main>
+    <script src="{% static 'simpa/logo-cromada.js' %}?v={{ versao_estaticos }}" defer></script>
     <script>
         // Evita envio duplo e mostra que o pedido está sendo processado
         document.querySelectorAll("form").forEach(f => f.addEventListener("submit", () => {

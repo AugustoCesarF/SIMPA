@@ -21,7 +21,7 @@ from rest_framework.response import Response
 
 from estudantes.models import Estudante
 from .models import (
-    AdministradorComunidade, Comentario, Comunidade, Curtida, MembroComunidade, OpcaoEnquete, ParticipanteComunidade,
+    AdministradorComunidade, Comentario, Comunidade, Curtida, MembroComunidade, OpcaoEnquete, ParticipanteComunidade, RemocaoMembro,
     PedidoEntrada, Postagem, PostagemOculta, VotoEnquete,
 )
 
@@ -101,7 +101,7 @@ def _negar_fora(request, c):
     if negado:
         return negado
     if not (request.user.is_staff or _membro(request.user, c)):
-        return Response({"detail": "Peça para entrar nesta comunidade (em Explorar) para participar.", "codigo": "nao_membro"},
+        return Response({"detail": "Peça para entrar nesta comunidade (no campo de mensagem dela) para participar.", "codigo": "nao_membro"},
                         status=status.HTTP_403_FORBIDDEN)
     return None
 
@@ -155,7 +155,8 @@ def _alunos(comunidade):
     if Estudante.objects.exists():
         filtro = Q(comunidades__comunidade=comunidade)
         if comunidade.curso:
-            filtro |= Q(ativo=True, curso=comunidade.curso)
+            # Alunos do curso, menos os tirados em "Gerenciar membros"
+            filtro |= Q(ativo=True, curso=comunidade.curso) & ~Q(remocoes_comunidade__comunidade=comunidade)
         alunos = Estudante.objects.filter(filtro).distinct().order_by("nome").values_list("id", "nome")
     elif comunidade.curso:
         from registros.views import DEMO_ALUNOS
@@ -260,7 +261,8 @@ def comunidades(request):
 @permission_classes([AllowAny])
 @_banco_pronto
 def comunidade(request, comunidade_id):
-    """Editar (nome, banner, ícone e canais oficiais) ou excluir — equipe ou administradores da comunidade."""
+    """Editar (nome, descrição e ícone; banner e canais oficiais continuam aceitos pela API) ou excluir —
+    equipe ou administradores da comunidade."""
     negado = _negar_anonimo(request)
     if negado:
         return negado
@@ -288,6 +290,8 @@ def comunidade(request, comunidade_id):
             erros["nome"] = ["Já existe uma comunidade com esse nome."]
         else:
             c.nome = nome
+    if "descricao" in d:
+        c.descricao = str(d.get("descricao") or "").strip()[:255]
     for rede in ("instagram", "whatsapp"):
         if rede in d:
             url = str(d.get(rede) or "").strip()
@@ -336,13 +340,38 @@ def arquivo(request, tipo, obj_id):
     return resposta
 
 
-@api_view(["GET", "POST"])
+@api_view(["GET", "POST", "DELETE"])
 @permission_classes([AllowAny])
 @_banco_pronto
 def membros(request, comunidade_id):
     c = Comunidade.objects.filter(id=comunidade_id).first()
     if not c:
         return Response({"detail": "Comunidade não encontrada."}, status=status.HTTP_404_NOT_FOUND)
+    if request.method == "DELETE":
+        # "Gerenciar membros" (Editar comunidade): tira um aluno ({"estudante": id}; o do curso vinculado fica
+        # registrado em RemocaoMembro) ou uma conta que entrou por pedido ({"conta": id}). Administradores não saem por aqui.
+        negado = _negar_anonimo(request)
+        if negado:
+            return negado
+        if not _pode_gerenciar(request.user, c):
+            return Response({"detail": "Só os administradores da comunidade e a equipe podem remover membros."},
+                            status=status.HTTP_403_FORBIDDEN)
+        estudante, conta = str(request.data.get("estudante") or ""), str(request.data.get("conta") or "")
+        if estudante.isdigit():
+            eid = int(estudante)
+            removidos, _ = MembroComunidade.objects.filter(comunidade=c, estudante_id=eid).delete()
+            if c.curso and Estudante.objects.filter(id=eid, ativo=True, curso=c.curso).exists():
+                _, criada = RemocaoMembro.objects.get_or_create(comunidade=c, estudante_id=eid,
+                                                                defaults={"removido_por": request.user})
+                removidos += criada
+        elif conta.isdigit():
+            removidos, _ = (ParticipanteComunidade.objects.filter(comunidade=c, user_id=int(conta))
+                            .exclude(user_id__in=c.administradores.values_list("user_id", flat=True)).delete())
+        else:
+            return Response({"detail": "Informe o membro a remover."}, status=status.HTTP_400_BAD_REQUEST)
+        if not removidos:
+            return Response({"detail": "Este membro não pode ser removido aqui."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(_membros_dict(c, request.user))
     if request.method == "POST":
         negado = _negar_anonimo(request)
         if negado:
@@ -354,6 +383,7 @@ def membros(request, comunidade_id):
         if not ids:
             return Response({"estudantes": ["Selecione ao menos um aluno."]}, status=status.HTTP_400_BAD_REQUEST)
         novos = 0
+        RemocaoMembro.objects.filter(comunidade=c, estudante_id__in=ids).delete()  # quem foi tirado volta
         for e in Estudante.objects.filter(id__in=ids):
             _, criado = MembroComunidade.objects.get_or_create(comunidade=c, estudante=e,
                                                                defaults={"adicionado_por": request.user})
@@ -369,6 +399,14 @@ def _membros_dict(c, user):
     alunos = _alunos(c)
     contas = [{**_pessoa(u, admins), "voce": u.id == user.id} for u in _participantes(c)]
     gerenciar = _pode_gerenciar(user, c)
+    if gerenciar:
+        # Quem pode sair por "Gerenciar membros": todos menos os administradores (os alunos da demonstração,
+        # sem cadastro no banco, não têm id e ficam de fora)
+        for conta in contas:
+            conta["removivel"] = {"conta": conta["id"]}
+        for aluno in alunos:
+            if aluno["id"]:
+                aluno["removivel"] = {"estudante": aluno["id"]}
     pedidos = ([{**_pessoa(p.user, admins), "id": p.id, "user_id": p.user_id, "criado_em": p.criado_em.isoformat()}
                 for p in c.pedidos.select_related("user", "user__perfil")] if gerenciar else [])
     return {"total": len(administradores) + len(alunos) + len(contas), "administradores": administradores,

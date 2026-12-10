@@ -26,14 +26,14 @@ Guia estruturado para a demonstração ao vivo e defesa técnica do **SIMPA — 
 1. Acessar `http://127.0.0.1:8000/login/` e entrar com a conta **Aluno**.
 2. Mostrar que o sistema direciona automaticamente para **Meu desempenho** (`#secao-meu-painel`), exibindo apenas média geral, frequência, classificação de risco, histórico por disciplina, recomendações pedagógicas, turmas matriculadas e avisos recebidos.
 3. Evidenciar que telas administrativas e de gestão de outros estudantes (Dashboard global, Alunos, Intervenções e Avisos) **não ficam visíveis** para o perfil Aluno e retornam `403 Forbidden` se chamadas diretamente na API.
-4. Abrir **Social → Dúvidas** (criar ou responder dúvida), **Turmas e locais** (consultar horários, salas e botão *"Ver no mapa"*) e **Meu perfil** (editar avatar e dados de contato).
+4. Abrir **Social → Fórum** (criar ou responder dúvida), **Social → Turmas** (consultar horários, salas e botão *"Ver no mapa"*) e **Perfil** no menu da foto (trocar a foto clicando nela e editar descrição, instituição, cidade, estado e telefone).
 
 ### 1.2 Experiência do Professor (`professor`)
 1. Entrar com a conta **Professor**.
 2. **Dashboard**: demonstrar KPIs em tempo real (Média geral, Frequência média, Desvio-padrão, Alunos sob risco crítico) e os gráficos ativos (Distribuição por status, Proporção e Histograma de médias) — destacando a interface limpa e focada após a consolidação final.
 3. **Alunos**: filtrar por *Crítico*, abrir a **Análise de risco** de um estudante, mostrar os motivos, recomendações e a ação *"Pergunte ao Atlas"* ou envio direto de alerta.
 4. **Intervenções**: demonstrar o fluxo em dois quadros (*Seus alunos* e *Em intervenção*), arrastando/movendo um aluno e registrando tipo, responsável e prazo.
-5. **Turmas e locais** + **Mapa 3D**: criar ou visualizar uma turma com sala alocada, clicar em **"Ver no mapa"** e traçar uma rota a pé no campus Anápolis da UniEVANGÉLICA.
+5. **Social → Turmas** + **Mapa 3D**: criar ou visualizar uma turma com sala alocada, clicar em **"Ver no mapa"** e traçar uma rota a pé no campus Anápolis da UniEVANGÉLICA.
 6. **Avisos (WhatsApp)**: enviar um aviso para o aluno em risco, explicando a auditoria (`LogNotificacaoWhatsApp`), o uso da Cloud API da Meta e o link direto oficial (`api.whatsapp.com/send`) + política de grupos por convite.
 7. **Atlas IA**: fazer uma pergunta sobre alunos em risco ou comparação entre cursos e mostrar a geração de resposta com ferramentas consultando o banco real.
 8. Destacar que o Professor **não vê** `Excluir aluno` nem `Administração do sistema` (`/admin/`).
