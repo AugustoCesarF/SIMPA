@@ -9,7 +9,7 @@ from estudantes.models import Estudante
 class TurmaModelAndAPITestCase(TestCase):
     def setUp(self):
         self.client = APIClient()
-        self.user = User.objects.create_user(username="prof_turma", password="password123")
+        self.user = User.objects.create_user(username="prof_turma", password="password123", is_staff=True)
         self.client.force_authenticate(user=self.user)
 
         self.estudante1 = Estudante.objects.create(

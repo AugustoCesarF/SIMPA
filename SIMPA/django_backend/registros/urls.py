@@ -14,18 +14,51 @@ def login_original(request):
 
 
 def _usuario_contexto(request):
-    """Nome, iniciais e foto do usuário conectado para o cabeçalho do painel."""
+    """Nome, iniciais, foto e papel (Administrador / Professor / Aluno) para o painel."""
     user = request.user
     if not user.is_authenticated:
-        return {"nome": "Visitante", "iniciais": "V", "avatar_url": "", "autenticado": False}
+        return {
+            "nome": "Visitante",
+            "iniciais": "V",
+            "avatar_url": "",
+            "autenticado": False,
+            "eh_admin": False,
+            "eh_professor": False,
+            "eh_equipe": False,
+            "eh_aluno": False,
+            "papel": "Visitante",
+            "ra": "",
+            "curso": "",
+        }
     nome = user.get_full_name() or user.username
     partes = [p for p in nome.split() if p]
     iniciais = "".join(p[0] for p in partes[:2]).upper() or "U"
     avatar_url = ""
+    ra = ""
+    curso = ""
     perfil = getattr(user, "perfil", None)  # comunidade.PerfilUsuario (IE01), se existir
-    if perfil is not None and getattr(perfil, "avatar_url", ""):
-        avatar_url = perfil.avatar_url
-    return {"nome": nome, "iniciais": iniciais, "avatar_url": avatar_url, "autenticado": True}
+    if perfil is not None:
+        avatar_url = getattr(perfil, "avatar_url", "") or ""
+        ra = getattr(perfil, "matricula_ra", "") or ""
+        curso = getattr(perfil, "curso", "") or ""
+    eh_admin = bool(user.is_superuser)
+    eh_professor = bool(user.is_staff and not user.is_superuser)
+    eh_equipe = bool(user.is_staff or user.is_superuser)
+    eh_aluno = not eh_equipe
+    papel = "Administrador" if eh_admin else "Professor" if eh_professor else "Aluno"
+    return {
+        "nome": nome,
+        "iniciais": iniciais,
+        "avatar_url": avatar_url,
+        "autenticado": True,
+        "eh_admin": eh_admin,
+        "eh_professor": eh_professor,
+        "eh_equipe": eh_equipe,
+        "eh_aluno": eh_aluno,
+        "papel": papel,
+        "ra": ra,
+        "curso": curso,
+    }
 
 
 QUADROS_INTERVENCAO = [

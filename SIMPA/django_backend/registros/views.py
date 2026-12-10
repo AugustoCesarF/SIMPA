@@ -11,11 +11,42 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from config.permissions import IsEquipe, IsEquipeOuLeitura, usuario_eh_equipe
 from estudantes.models import Estudante
 from turmas.models import Turma
 from .models import Intervencao, RegistroAcademico
 from .serializers import RegistroAcademicoSerializer
 from . import painel
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def api_health(request):
+    """Endpoint de monitoramento de saúde da aplicação e banco de dados."""
+    from django.db import connection
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        db_ok = True
+    except Exception:
+        db_ok = False
+    user = getattr(request, "user", None)
+    autenticado = bool(user and user.is_authenticated)
+    return Response(
+        {
+            "status": "ok" if db_ok else "degraded",
+            "database": "ok" if db_ok else "erro",
+            "autenticado": autenticado,
+            "papel": (
+                "Administrador" if autenticado and user.is_superuser
+                else "Professor" if autenticado and user.is_staff
+                else "Aluno" if autenticado
+                else "Publico"
+            ),
+            "timestamp": timezone.now().isoformat(),
+        },
+        status=status.HTTP_200_OK if db_ok else status.HTTP_503_SERVICE_UNAVAILABLE,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -27,6 +58,7 @@ class RegistroAcademicoViewSet(viewsets.ModelViewSet):
     """
     queryset = RegistroAcademico.objects.select_related("estudante", "turma").all().order_by("-atualizado_em")
     serializer_class = RegistroAcademicoSerializer
+    permission_classes = [IsEquipeOuLeitura]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
     search_fields = ["estudante__nome", "estudante__matricula", "turma__nome", "turma__codigo", "periodo"]
     ordering_fields = ["nota", "frequencia", "atualizado_em", "periodo"]
@@ -50,7 +82,7 @@ class RegistroAcademicoViewSet(viewsets.ModelViewSet):
 # RF04 / RF05 / RF07 — Endpoint de Indicadores e Estatística Descritiva
 # ---------------------------------------------------------------------------
 @api_view(["GET"])
-@permission_classes([AllowAny])
+@permission_classes([IsEquipe])
 def api_indicadores(request):
     """
     RF04/RF05/RF07 — Estatística descritiva e indicadores acadêmicos.
@@ -152,7 +184,7 @@ def api_indicadores(request):
 # RF06 / RF07 — Endpoint de Relatórios Consolidados
 # ---------------------------------------------------------------------------
 @api_view(["GET"])
-@permission_classes([AllowAny])
+@permission_classes([IsEquipe])
 def api_relatorios(request):
     """
     RF06/RF07 — Relatórios consolidados de turmas, alunos e desempenho.
@@ -213,7 +245,7 @@ def _calcular_risco_estudante(estudante):
 
 
 @api_view(["GET"])
-@permission_classes([AllowAny])
+@permission_classes([IsEquipe])
 def api_risco_aluno(request, aluno_id):
     """
     RF09 — Análise de Risco de Desempenho Acadêmico de um estudante específico.
@@ -324,7 +356,22 @@ DEMO_MATRICULAS = [
     {"aluno_id": 14, "aluno": "Otávio Brandão Leite", "disciplina": "Banco de Dados", "n1": 5.5, "n2": 6.0, "n3": 6.5, "faltas": 7, "media": 6.0, "situacao": "Aprovado"},
 ]
 
+def _exige_equipe_demo(request):
+    """Impede vazamento de dados reais nas rotas legadas /api/demo/* para anônimos ou alunos."""
+    if Estudante.objects.exists() or RegistroAcademico.objects.exists():
+        if not request.user.is_authenticated:
+            return Response({"detail": "Autenticação obrigatória."}, status=status.HTTP_401_UNAUTHORIZED)
+        if not usuario_eh_equipe(request.user):
+            return Response({"detail": "Acesso restrito a professores e administradores."}, status=status.HTTP_403_FORBIDDEN)
+    return None
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
 def demo_alunos(request):
+    negado = _exige_equipe_demo(request)
+    if negado:
+        return negado
     estudantes = Estudante.objects.filter(ativo=True).order_by("nome")
     if estudantes.exists():
         data = [
@@ -337,9 +384,12 @@ def demo_alunos(request):
             }
             for e in estudantes
         ]
-        return JsonResponse(data, safe=False)
-    return JsonResponse(DEMO_ALUNOS, safe=False)
+        return Response(data, status=status.HTTP_200_OK)
+    return Response(DEMO_ALUNOS, status=status.HTTP_200_OK)
 
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
 def demo_disciplinas(request):
     turmas = Turma.objects.filter(ativa=True).order_by("codigo")
     if turmas.exists():
@@ -353,10 +403,16 @@ def demo_disciplinas(request):
             }
             for t in turmas
         ]
-        return JsonResponse(data, safe=False)
-    return JsonResponse(DEMO_DISCIPLINAS, safe=False)
+        return Response(data, status=status.HTTP_200_OK)
+    return Response(DEMO_DISCIPLINAS, status=status.HTTP_200_OK)
 
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
 def demo_matriculas(request):
+    negado = _exige_equipe_demo(request)
+    if negado:
+        return negado
     registros = RegistroAcademico.objects.select_related("estudante", "turma").order_by("-atualizado_em")[:200]
     if registros.exists():
         data = []
@@ -393,40 +449,52 @@ def demo_matriculas(request):
                 "media": round(nota_val, 1),
                 "situacao": situacao,
             })
-        return JsonResponse(data, safe=False)
-    return JsonResponse(DEMO_MATRICULAS, safe=False)
+        return Response(data, status=status.HTTP_200_OK)
+    return Response(DEMO_MATRICULAS, status=status.HTTP_200_OK)
 
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
 def demo_kpis(request):
+    negado = _exige_equipe_demo(request)
+    if negado:
+        return negado
     if RegistroAcademico.objects.exists():
         total_alunos = Estudante.objects.filter(ativo=True).count()
         avg_nota = RegistroAcademico.objects.filter(nota__isnull=False).aggregate(Avg("nota"))["nota__avg"]
         media_geral = round(float(avg_nota), 1) if avg_nota is not None else 0.0
         aprovados = RegistroAcademico.objects.filter(nota__gte=6.0, frequencia__gte=75.0).count()
         reprovados = RegistroAcademico.objects.filter(Q(nota__lt=6.0) | Q(frequencia__lt=75.0)).count()
-        return JsonResponse({
+        return Response({
             "total_alunos": total_alunos,
             "media_geral": media_geral,
             "aprovados": aprovados,
             "reprovados_recuperacao": reprovados,
-        })
+        }, status=status.HTTP_200_OK)
     medias = [m["media"] for m in DEMO_MATRICULAS]
     aprovados = sum(1 for m in DEMO_MATRICULAS if m["situacao"] == "Aprovado")
     reprovados = sum(1 for m in DEMO_MATRICULAS if m["situacao"] in ("Reprovado", "Recuperação"))
-    return JsonResponse({
+    return Response({
         "total_alunos": len(DEMO_ALUNOS),
         "media_geral": round(sum(medias) / len(medias), 1) if medias else 0,
         "aprovados": aprovados,
         "reprovados_recuperacao": reprovados,
-    })
+    }, status=status.HTTP_200_OK)
 
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
 def demo_risco(request, aluno_id):
+    negado = _exige_equipe_demo(request)
+    if negado:
+        return negado
     estudante = Estudante.objects.filter(id=aluno_id).prefetch_related("registros_academicos").first()
     if estudante:
-        return JsonResponse(_calcular_risco_estudante(estudante))
+        return Response(_calcular_risco_estudante(estudante), status=status.HTTP_200_OK)
     risco = painel.risco_demo(aluno_id)
     if not risco:
-        return JsonResponse({"error": "Aluno não encontrado"}, status=404)
-    return JsonResponse(risco)
+        return Response({"error": "Aluno não encontrado"}, status=status.HTTP_404_NOT_FOUND)
+    return Response(risco, status=status.HTTP_200_OK)
 
 
 
@@ -442,6 +510,21 @@ def _alunos_filtrados(request):
     return alunos, fonte, cursos
 
 
+def _exige_equipe_painel(request, fonte):
+    if fonte == "banco":
+        if not request.user.is_authenticated:
+            return Response(
+                {"detail": "Autenticação obrigatória para consultar dados acadêmicos."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        if not usuario_eh_equipe(request.user):
+            return Response(
+                {"detail": "Alunos devem consultar seu desempenho em /api/meu-desempenho/."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+    return None
+
+
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def api_painel_resumo(request):
@@ -450,6 +533,9 @@ def api_painel_resumo(request):
     para os gráficos do Dashboard. Aceita ``?curso=<nome>``.
     """
     alunos, fonte, cursos = _alunos_filtrados(request)
+    negado = _exige_equipe_painel(request, fonte)
+    if negado:
+        return negado
     dados = painel.montar_resumo(alunos)
     dados.update({"fonte": fonte, "cursos": cursos})
     return Response(dados, status=status.HTTP_200_OK)
@@ -465,6 +551,9 @@ def api_painel_alunos(request):
     ``intervencao`` (com|sem), ``pagina`` e ``por_pagina`` (0 = todos).
     """
     alunos, fonte, cursos = _alunos_filtrados(request)
+    negado = _exige_equipe_painel(request, fonte)
+    if negado:
+        return negado
 
     def inteiro(nome, padrao):
         try:
@@ -532,6 +621,11 @@ def _exige_login(request, fonte):
         return Response(
             {"detail": "Entre com uma conta autorizada para registrar intervenções."},
             status=status.HTTP_401_UNAUTHORIZED,
+        )
+    if fonte == "banco" and request.user.is_authenticated and not usuario_eh_equipe(request.user):
+        return Response(
+            {"detail": "Somente professores e administradores podem registrar ou encerrar intervenções."},
+            status=status.HTTP_403_FORBIDDEN,
         )
     return None
 
@@ -631,6 +725,142 @@ def api_painel_intervencoes_encerrar(request):
     if not ids:
         return Response({"alunos": ["Selecione ao menos um aluno."]}, status=status.HTTP_400_BAD_REQUEST)
     return Response({"encerradas": _encerrar(request, fonte, ids)}, status=status.HTTP_200_OK)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def api_meu_desempenho(request):
+    """
+    Visão individual do aluno autenticado: notas, frequência, risco pessoal,
+    recomendações, turmas e avisos de WhatsApp recebidos.
+    """
+    user = request.user
+    perfil = getattr(user, "perfil", None)
+    ra = (getattr(perfil, "matricula_ra", "") or "").strip()
+
+    estudante = None
+    if ra:
+        estudante = Estudante.objects.filter(matricula=ra, ativo=True).prefetch_related("registros_academicos__turma").first()
+    if not estudante and user.email:
+        estudante = Estudante.objects.filter(email__iexact=user.email, ativo=True).prefetch_related("registros_academicos__turma").first()
+
+    if not estudante:
+        return Response(
+            {
+                "vinculado": False,
+                "estudante": {
+                    "nome": user.get_full_name() or user.username,
+                    "matricula": ra or "—",
+                    "curso": getattr(perfil, "curso", "") or "Não vinculado",
+                    "email": user.email or "",
+                    "telefone": getattr(perfil, "telefone", "") or "",
+                },
+                "resumo": {"media": None, "frequencia": None, "risco": 0, "nivel": "SEM DADOS", "status": "Sem dados"},
+                "motivos": ["Nenhuma matrícula acadêmica (RA) vinculada a esta conta ainda."],
+                "recomendacoes": ["Preencha seu RA em 'Meu perfil' ou peça à coordenação para vincular sua matrícula."],
+                "notas": [],
+                "turmas": [],
+                "avisos": [],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    registros = list(estudante.registros_academicos.select_related("turma", "turma__local_aula").order_by("-periodo", "turma__nome"))
+    regs_calc = [
+        {"periodo": r.periodo or "", "disciplina": r.turma.nome, "nota": painel._num(r.nota), "frequencia": painel._num(r.frequencia)}
+        for r in registros
+    ]
+    risco = painel.calcular_risco(estudante.nome, estudante.matricula, regs_calc)
+    notas_validas = [r["nota"] for r in regs_calc if r["nota"] is not None]
+    freqs_validas = [r["frequencia"] for r in regs_calc if r["frequencia"] is not None]
+    media_geral = round(statistics.mean(notas_validas), 2) if notas_validas else None
+    freq_media = round(statistics.mean(freqs_validas), 1) if freqs_validas else None
+
+    notas_detalhes = []
+    for r in registros:
+        n_val = painel._num(r.nota)
+        f_val = painel._num(r.frequencia)
+        if r.situacao_original:
+            sit = r.situacao_original
+        elif n_val is None or f_val is None:
+            sit = "Em curso"
+        elif n_val >= 6.0 and f_val >= 75.0:
+            sit = "Aprovado"
+        elif n_val >= 4.0 and f_val >= 75.0:
+            sit = "Recuperação"
+        else:
+            sit = "Alerta"
+        notas_detalhes.append({
+            "disciplina": r.turma.nome,
+            "codigo": r.turma.codigo,
+            "periodo": r.periodo or "2026/2",
+            "nota": round(n_val, 1) if n_val is not None else None,
+            "frequencia": round(f_val, 1) if f_val is not None else None,
+            "situacao": sit,
+        })
+
+    turmas_qs = estudante.turmas.filter(ativa=True).select_related("local_aula").order_by("nome")
+    if not turmas_qs.exists():
+        # Turmas cursadas via registros acadêmicos
+        turmas_ids = [r.turma_id for r in registros if r.turma_id]
+        turmas_qs = Turma.objects.filter(id__in=turmas_ids, ativa=True).select_related("local_aula").order_by("nome")
+
+    turmas_detalhes = [
+        {
+            "id": t.id,
+            "codigo": t.codigo,
+            "nome": t.nome,
+            "professor": t.professor or "A definir",
+            "dia_semana": t.dia_semana or "",
+            "horario": t.horario or "",
+            "link_grupo_whatsapp": t.link_grupo_whatsapp or "",
+            "local": (
+                f"{t.local_aula.sala} · {t.local_aula.bloco}"
+                if t.local_aula else "Local não alocado"
+            ),
+            "bloco": t.local_aula.bloco if t.local_aula else "",
+        }
+        for t in turmas_qs
+    ]
+
+    from comunidade.models import LogNotificacaoWhatsApp
+    avisos = [
+        {
+            "id": log.id,
+            "tipo": log.tipo_notificacao,
+            "mensagem": log.mensagem,
+            "status": log.status_envio,
+            "criado_em": log.criado_em.isoformat(),
+        }
+        for log in LogNotificacaoWhatsApp.objects.filter(estudante=estudante)[:10]
+    ]
+
+    return Response(
+        {
+            "vinculado": True,
+            "estudante": {
+                "id": estudante.id,
+                "nome": estudante.nome,
+                "matricula": estudante.matricula,
+                "curso": estudante.curso,
+                "email": estudante.email,
+                "telefone": estudante.telefone,
+            },
+            "resumo": {
+                "media": media_geral,
+                "frequencia": freq_media,
+                "risco": risco["score"],
+                "nivel": risco["nivel"],
+                "status": painel.STATUS_POR_NIVEL[risco["nivel"]],
+            },
+            "motivos": risco["motivos"],
+            "recomendacoes": risco["recomendacoes"],
+            "notas": notas_detalhes,
+            "turmas": turmas_detalhes,
+            "avisos": avisos,
+        },
+        status=status.HTTP_200_OK,
+    )
 
 
 @api_view(["DELETE"])
