@@ -118,8 +118,14 @@
     // ------------------------------------------------------------------
     // Mapa 3D
     // ------------------------------------------------------------------
+    // Mapa noturno no Modo escuro e diurno no Modo claro
+    const presetDoTema = () => document.documentElement.dataset.tema === "claro" ? "day" : "night";
+    document.addEventListener("simpa:tema", () => {
+        try { estado.mapa && estado.mapa.setConfigProperty("basemap", "lightPreset", presetDoTema()); } catch (_) { /* estilo carregando */ }
+    });
+
     function configEstilo() {
-        return { basemap: { lightPreset: "night", show3dObjects: estado.tres_d, showPointOfInterestLabels: false, showTransitLabels: false } };
+        return { basemap: { lightPreset: presetDoTema(), show3dObjects: estado.tres_d, showPointOfInterestLabels: false, showTransitLabels: false } };
     }
 
     function criarMapa() {

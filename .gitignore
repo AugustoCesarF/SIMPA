@@ -27,3 +27,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Sessão do WhatsApp no WAHA (credenciais do número)
+.waha-sessoes/

@@ -1,5 +1,23 @@
 # Registro de Alterações (Changelog)
 
+## Modo claro
+
+- **Modo claro / Modo escuro:** nova opção no menu do perfil, com os ícones "Modo Claro" (sol) e "Modo Escuro" (lua) do protótipo do Figma (`icons/modo-claro.svg` e `icons/modo-escuro.svg`). A escolha fica salva no navegador (`localStorage`, chave `simpa-tema`) e é aplicada antes da primeira pintura, sem piscar; o Modo escuro continua o padrão.
+- **Esquema de cores claro:** os mesmos papéis do protótipo com valores claros — Noite (fundo) `#F2F4F7`, Grafite (cartões) `#FFFFFF`, Cinza-escuro (bordas e controles) `#DCE0E5`, Cinza-claro (texto secundário) `#5D6369` e Branco (texto) `#16191B`; azul `#2563EB`, vermelho `#DC2626` e roxo `#4F46E5`. As cores fixas do CSS (realces de hover, sombras, dica, erros, mapa) viraram tokens de tema, e o texto sobre azul e vermelho usa `--sobre-cor`.
+- **Ícones:** os ícones brancos e cinza ficam escuros no Modo claro (filtro no CSS); os azuis (ativos), a logo, a bússola e os ícones sobre botões coloridos continuam como estão.
+- **Plano de fundo e mapas:** o gradiente animado ganhou uma versão em tons claros, e o mapa 3D do GPS e do Atlas passa do modo noturno para o diurno junto com o tema. A troca de tema é suave (cores em transição de 0,35 s). A tela de login continua escura, com a logo cromada.
+- **Testes:** opção no menu, script do tema no `<head>`, tokens do Modo claro e os dois ícones.
+
+## Avisos pelo WhatsApp com o WAHA e exclusão de avisos
+
+- **WAHA (WhatsApp HTTP API, https://waha.devlike.pro/):** substitui a integração com a Meta Cloud API, que dependia de aprovação de conta e de templates. O SIMPA chama o WAHA (`comunidade/waha.py`): verifica se o número tem WhatsApp (`/api/contacts/check-exists`, com o chatId certo para números do Brasil), mostra "digitando…" e envia (`/api/sendText`). O contêiner sobe com `docker-compose.waha.yml`; a configuração fica no `.env` (`WAHA_URL`, `WAHA_API_KEY`, `WAHA_SESSION`, `WAHA_WEBHOOK_URL`, `WAHA_WEBHOOK_HMAC_KEY`).
+- **Conectar WhatsApp (Avisos):** botão com o status da conexão ao lado de **Novo aviso**. O modal mostra o QR code (renovado a cada 15 s) ou gera o código de pareamento pelo número, acompanha a leitura e mostra a conta conectada, com **Desconectar**. Só administradores conectam e desconectam.
+- **Envio:** com o número conectado, o aviso sai na hora; sem o WAHA ou desconectado, fica **Pendente** (`PENDENTE_CONEXAO`) com o link direto, e o botão **Enviar** da tabela (ou **Enviar pelo WhatsApp do SIMPA**, no menu) reenvia pelo WAHA depois. Número sem WhatsApp ou falha do WAHA viram **Erro no envio**, com o motivo.
+- **Entregue e lido:** o webhook `POST /api/comunidade/whatsapp/webhook/` recebe o `message.ack` (assinatura HMAC SHA-512 obrigatória) e o status do aviso passa de **Enviado** para **Entregue** e **Lido**, sem voltar atrás.
+- **Excluir avisos:** **Excluir aviso** no menu da linha e **Excluir (n)** para os avisos selecionados, com confirmação (`DELETE /api/comunidade/whatsapp/<id>/` e `POST /api/comunidade/whatsapp/excluir/`). Excluir apaga só o registro no SIMPA.
+- **Banco:** migração `comunidade/0012_whatsapp_waha` (provedor, entrega e data da entrega; os pendentes antigos passam a `PENDENTE_CONEXAO`).
+- **Testes:** `comunidade/test_waha.py`, com um WAHA falso no próprio teste (envio, sessão desconectada e reenvio, número sem WhatsApp, WAHA fora do ar, chave errada, QR code, código de pareamento, webhook com e sem assinatura e exclusão).
+
 ## Novo aviso e Nova turma no layout do protótipo
 
 - **Novo aviso (Avisos):** modal de 505px como no Figma, sem o X e sem o texto de explicação no topo. **Aluno (opcional)** e **Curso (opcional)** lado a lado (o curso entrou no lugar da turma e filtra a lista de alunos; escolher um aluno preenche destinatário, telefone e o curso dele), **Destinatário** e **Telefone**, **Tipo de aviso**, **Mensagem** e **Cancelar / Registrar**. Depois de registrar, o resultado continua com o botão para abrir a conversa no WhatsApp e o formulário fica limpo para o próximo aviso.

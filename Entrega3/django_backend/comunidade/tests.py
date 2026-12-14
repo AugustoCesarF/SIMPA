@@ -1,3 +1,4 @@
+from django.conf import settings
 import shutil
 import tempfile
 
@@ -123,8 +124,9 @@ class ExtrasFuncionalidadesTestCase(TestCase):
         self.assertEqual(res_detalhe.data["respostas"][0]["autor_username"], "prof_monitor")
 
     # -----------------------------------------------------------------------
-    # IE03 — Integração WhatsApp (Conformidade com API Oficial Meta)
+    # IE03 — Avisos pelo WhatsApp (WAHA; sem WAHA_URL o aviso fica pendente com o link direto)
     # -----------------------------------------------------------------------
+    @override_settings(WAHA_URL="")
     def test_whatsapp_status_e_notificacao_risco(self):
         """IE03 — Auditoria e envio de alerta com documentação de dependência externa e grupos."""
         # Aluno não pode acessar/disparar WhatsApp em massa (RBAC 403)
@@ -133,7 +135,7 @@ class ExtrasFuncionalidadesTestCase(TestCase):
         # 1. Consulta de status e conformidade oficial de grupos (como professor/equipe)
         res_status = self.client_prof.get("/api/comunidade/whatsapp/")
         self.assertEqual(res_status.status_code, status.HTTP_200_OK)
-        self.assertIn("politica_meta_grupos", res_status.data)
+        self.assertIn("politica_grupos", res_status.data)
         self.assertIn("integracao_oficial", res_status.data)
 
         # 2. Disparar notificação de risco para aluno
@@ -146,13 +148,13 @@ class ExtrasFuncionalidadesTestCase(TestCase):
         self.assertEqual(res_envio.status_code, status.HTTP_200_OK)
         self.assertTrue(res_envio.data["sucesso"])
         self.assertIn("link_acionamento_direto", res_envio.data)
-        self.assertEqual(res_envio.data["status"], "PENDENTE_AUTORIZACAO_API")
-        self.assertTrue(len(res_envio.data["dependencias_externas"]) > 0)
+        self.assertEqual(res_envio.data["status"], "PENDENTE_CONEXAO")
+        self.assertIn("WAHA", res_envio.data["mensagem"])
 
         # 3. Validar registro de log no banco
         log = LogNotificacaoWhatsApp.objects.filter(estudante=self.estudante).first()
         self.assertIsNotNone(log)
-        self.assertEqual(log.status_envio, "PENDENTE_AUTORIZACAO_API")
+        self.assertEqual(log.status_envio, "PENDENTE_CONEXAO")
         self.assertIn("Média abaixo de 5.0", log.mensagem)
 
     def test_whatsapp_aviso_personalizado_e_grupos_turma(self):
@@ -316,7 +318,7 @@ class ForumEAvisosDoPrototipoTestCase(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data["status_envio"], "CONCLUIDO_MANUAL")
         r = self.c_prof.post(url, {"concluido": False}, format="json")
-        self.assertEqual(r.data["status_envio"], "PENDENTE_AUTORIZACAO_API")
+        self.assertEqual(r.data["status_envio"], "PENDENTE_CONEXAO")
         log.status_envio = "ENVIADO"
         log.save()
         self.assertEqual(self.c_prof.post(url, {"concluido": False}, format="json").status_code, 400)
@@ -390,6 +392,24 @@ class PerfilDoPrototipoTestCase(TestCase):
         self.client.force_login(self.admin)
         menu = self.client.get("/dashboard/").content.decode()
         self.assertIn(">Administração<", menu[menu.index('id="menuPerfil"'):menu.index("</header>")])
+
+    def test_modo_claro(self):
+        """Modo claro: opção no menu do perfil, tema salvo aplicado antes da pintura e tokens claros no CSS."""
+        self.client.force_login(self.prof)
+        html = self.client.get("/dashboard/").content.decode()
+        menu = html[html.index('id="menuPerfil"'):html.index("</header>")]
+        self.assertIn('id="alternarTema"', menu)
+        self.assertIn("Modo claro", menu)
+        self.assertIn("icons/modo-claro.svg", menu)
+        self.assertIn("icons/modo-escuro.svg", menu)
+        cabeca = html[:html.index("</head>")]
+        self.assertIn('localStorage.getItem("simpa-tema")', cabeca)
+        self.assertIn("data-animado-claro", html)
+        base = settings.BASE_DIR.parent / "app" / "static" / "simpa"
+        css = (base / "painel.css").read_text(encoding="utf-8")
+        self.assertIn('html[data-tema="claro"]', css)
+        for icone in ("modo-claro.svg", "modo-escuro.svg"):
+            self.assertTrue((base / "icons" / icone).exists())
 
     def test_modal_perfil_e_preferencias(self):
         self.client.force_login(self.prof)

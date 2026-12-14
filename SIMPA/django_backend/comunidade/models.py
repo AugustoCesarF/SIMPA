@@ -95,8 +95,9 @@ class RespostaDuvida(models.Model):
 
 class LogNotificacaoWhatsApp(models.Model):
     """
-    IE03 — Registro oficial de notificações via WhatsApp (Meta Cloud API).
-    Preserva rastreabilidade e registra dependências de autorização externa.
+    IE03 — Registro dos avisos enviados pelo WhatsApp (WAHA — WhatsApp HTTP API).
+    Guarda o envio, o id da mensagem no WhatsApp e a confirmação de entrega/leitura
+    que chega pelo webhook (message.ack).
     """
     destinatario_nome = models.CharField(max_length=150)
     destinatario_telefone = models.CharField(max_length=30)
@@ -119,11 +120,19 @@ class LogNotificacaoWhatsApp(models.Model):
     template_utilizado = models.CharField(max_length=100, default="simpa_alerta_academico")
     status_envio = models.CharField(
         max_length=60,
-        default="PENDENTE_AUTORIZACAO_API",
-        help_text="Status do envio: ENVIADO, PENDENTE_AUTORIZACAO_API, ERRO_API ou CONCLUIDO_MANUAL "
-                  "(enviado pelo link direto e marcado como concluído no painel de Avisos)",
+        default="PENDENTE_CONEXAO",
+        help_text="Status do envio: ENVIADO (pelo WAHA), PENDENTE_CONEXAO (WAHA desligado ou WhatsApp "
+                  "desconectado), ERRO_API ou CONCLUIDO_MANUAL (enviado pelo link direto e marcado como "
+                  "concluído no painel de Avisos)",
     )
-    meta_message_id = models.CharField(max_length=120, blank=True, default="")
+    # Id da mensagem no WhatsApp (o nome do campo vem da integração antiga com a Meta)
+    meta_message_id = models.CharField("Id da mensagem", max_length=120, blank=True, default="", db_index=True)
+    provedor = models.CharField(max_length=30, blank=True, default="", help_text="Quem enviou: WAHA")
+    entrega = models.CharField(
+        max_length=20, blank=True, default="",
+        help_text="Confirmação do WhatsApp (message.ack): SERVER (enviado), DEVICE (entregue), READ (lido), ERROR",
+    )
+    entrega_em = models.DateTimeField(null=True, blank=True)
     resposta_api = models.TextField(blank=True, default="")
     criado_em = models.DateTimeField(auto_now_add=True)
 

@@ -1,37 +1,82 @@
-import json
-import os
 import re
 import urllib.parse
-import urllib.request
+
+from django.conf import settings
+from django.utils import timezone
+
 from .models import LogNotificacaoWhatsApp
+from .waha import ACKS, STATUS_CONECTADO, ClienteWaha, ErroWaha, chave_mensagem
+
+# Status do aviso (LogNotificacaoWhatsApp.status_envio)
+ENVIADO = "ENVIADO"                    # enviado pelo WAHA
+PENDENTE = "PENDENTE_CONEXAO"          # registrado; WAHA desligado ou WhatsApp do SIMPA desconectado
+ERRO = "ERRO_API"                      # o WAHA recusou (número sem WhatsApp, sessão caiu etc.)
+CONCLUIDO_MANUAL = "CONCLUIDO_MANUAL"  # enviado à mão pelo link direto
+# Valor antigo (integração com a Meta), tratado como pendente
+PENDENTE_LEGADO = "PENDENTE_AUTORIZACAO_API"
 
 
 class WhatsAppService:
     """
-    IE03 — Serviço de Integração com o WhatsApp Business Cloud API (Meta).
-    
-    Conforme a documentação oficial da Meta:
-    - O envio programático de mensagens diretas requer uma conta Meta for Developers,
-      WABA (WhatsApp Business Account) e número de telefone registrado.
-    - Mensagens iniciadas pelo sistema para usuários exigem uso de Templates pré-aprovados pela Meta.
-    - A API oficial do Meta NÃO suporta envio programático de mensagens automáticas
-      para grupos comunitários abertos. Para grupos, a política da Meta estabelece
-      o compartilhamento do link de convite oficial do grupo (https://chat.whatsapp.com/...)
-      ou canais de transmissão (Broadcast Channels).
+    IE03 — Avisos do SIMPA pelo WhatsApp, enviados pelo WAHA (WhatsApp HTTP API).
+
+    O WAHA mantém o WhatsApp Web de um número da instituição conectado num contêiner
+    Docker; o SIMPA chama a API dele para enviar cada aviso e recebe pelo webhook as
+    confirmações de entrega e leitura (message.ack). Sem o WAHA configurado ou com o
+    número desconectado, o aviso fica registrado como pendente e pode ser enviado pelo
+    link direto (https://api.whatsapp.com/send) ou reenviado depois pelo próprio SIMPA.
     """
 
-    API_VERSION = "v19.0"
-    GRAPH_URL = f"https://graph.facebook.com/{API_VERSION}"
+    provedor = "WAHA"
 
-    def __init__(self):
-        self.token = os.getenv("WHATSAPP_API_TOKEN", "")
-        self.phone_number_id = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
-        self.business_account_id = os.getenv("WHATSAPP_BUSINESS_ACCOUNT_ID", "")
+    def __init__(self, cliente=None):
+        self.waha = cliente or ClienteWaha()
 
     def is_configured(self) -> bool:
-        """Verifica se as credenciais da Meta Cloud API estão presentes no ambiente."""
-        return bool(self.token and self.phone_number_id)
+        return self.waha.configurado
 
+    # ------------------------------------------------------------------
+    # Conexão
+    # ------------------------------------------------------------------
+    def estado_conexao(self, timeout=4) -> dict:
+        """Resumo da sessão do WAHA para a tela de Avisos."""
+        estado = {
+            "provedor": "WAHA (WhatsApp HTTP API)",
+            "configurado": self.is_configured(),
+            "sessao": self.waha.sessao_nome,
+            "status": "NAO_CONFIGURADO",
+            "conectado": False,
+            "numero": "",
+            "nome": "",
+            "erro": "",
+            "webhook": bool(getattr(settings, "WAHA_WEBHOOK_URL", "")),
+        }
+        if not estado["configurado"]:
+            return estado
+        try:
+            sessao = self.waha.sessao(timeout=timeout)
+        except ErroWaha as e:
+            estado.update(status="INDISPONIVEL", erro=str(e))
+            return estado
+        if sessao is None:
+            estado["status"] = "SEM_SESSAO"
+            return estado
+        me = sessao.get("me") or {}
+        estado.update(
+            status=sessao.get("status") or "STOPPED",
+            conectado=sessao.get("status") == STATUS_CONECTADO,
+            numero=str(me.get("id") or "").split("@")[0],
+            nome=me.get("pushName") or "",
+        )
+        return estado
+
+    def conectar(self):
+        hmac_chave = str(getattr(settings, "WAHA_WEBHOOK_HMAC_KEY", "") or "")
+        self.waha.conectar(str(getattr(settings, "WAHA_WEBHOOK_URL", "") or ""), hmac_chave)
+
+    # ------------------------------------------------------------------
+    # Telefone e link direto
+    # ------------------------------------------------------------------
     def sanitizar_telefone(self, telefone: str) -> str:
         """Limpa caracteres especiais e garante o formato internacional DDI + DDD + Número."""
         numeros = re.sub(r"\D", "", str(telefone))
@@ -40,14 +85,14 @@ class WhatsAppService:
         return numeros
 
     def gerar_link_compartilhamento(self, telefone: str, mensagem: str) -> str:
-        """
-        Gera link oficial para acionar o WhatsApp diretamente no navegador/celular.
-        Formato suportado universalmente: https://api.whatsapp.com/send?phone=...&text=...
-        """
+        """Link que abre a conversa no WhatsApp Web ou no app, com a mensagem pronta."""
         tel_limpo = self.sanitizar_telefone(telefone)
         msg_enc = urllib.parse.quote(mensagem)
         return f"https://api.whatsapp.com/send?phone={tel_limpo}&text={msg_enc}"
 
+    # ------------------------------------------------------------------
+    # Envio
+    # ------------------------------------------------------------------
     def enviar_notificacao_risco(
         self,
         destinatario_nome: str,
@@ -59,10 +104,7 @@ class WhatsAppService:
         mensagem_personalizada: str = "",
         tipo_notificacao: str = "ALERTA_RISCO",
     ) -> dict:
-        """
-        Envia (ou registra conforme credenciais disponíveis) a notificação de apoio/risco acadêmico
-        ou aviso personalizado pelo acompanhamento SIMPA.
-        """
+        """Registra o aviso no SIMPA e tenta enviá-lo pelo WAHA."""
         tel_limpo = self.sanitizar_telefone(destinatario_telefone)
         msg_custom = str(mensagem_personalizada or "").strip()
         mensagem = msg_custom or (
@@ -70,8 +112,6 @@ class WhatsAppService:
             f"Identificamos um ponto de atenção no seu semestre: {motivo_risco or 'Desempenho acadêmico'}. "
             f"Recomendação: {recomendacao or 'Procure a tutoria ou o plantão de monitoria para agendar apoio individualizado.'}"
         )
-
-        template_nome = "simpa_aviso_academico" if msg_custom else "simpa_alerta_academico"
         log = LogNotificacaoWhatsApp(
             destinatario_nome=destinatario_nome,
             destinatario_telefone=tel_limpo,
@@ -79,82 +119,97 @@ class WhatsAppService:
             turma=turma,
             tipo_notificacao=(tipo_notificacao or "ALERTA_RISCO")[:60],
             mensagem=mensagem,
-            template_utilizado=template_nome,
+            template_utilizado="simpa_aviso_academico" if msg_custom else "simpa_alerta_academico",
+            provedor=self.provedor,
         )
+        return self.enviar_log(log)
 
-        link_direto = self.gerar_link_compartilhamento(tel_limpo, mensagem)
+    def enviar_log(self, log) -> dict:
+        """Envia (ou reenvia) um aviso registrado e devolve o resultado para a tela."""
+        log.provedor = self.provedor
+        link_direto = self.gerar_link_compartilhamento(log.destinatario_telefone, log.mensagem)
+        base = {
+            "destinatario": log.destinatario_nome,
+            "telefone": log.destinatario_telefone,
+            "link_acionamento_direto": link_direto,
+        }
+
+        def concluir(status, sucesso, mensagem, resposta="", **extra):
+            log.status_envio = status
+            log.resposta_api = str(resposta or mensagem)[:4000]
+            log.save()
+            return {"sucesso": sucesso, "status": status, "mensagem": mensagem, "log_id": log.id, **base, **extra}
 
         if not self.is_configured():
-            # Registro oficial de dependência externa: sem credenciais ativas, o SIMPA registra
-            # com conformidade e informa a pendência de autorização do provedor externo Meta.
-            log.status_envio = "PENDENTE_AUTORIZACAO_API"
-            log.resposta_api = (
-                "Credenciais Meta Cloud API (WHATSAPP_API_TOKEN ou WHATSAPP_PHONE_NUMBER_ID) "
-                "não configuradas no .env. Notificação registrada localmente com sucesso."
+            return concluir(
+                PENDENTE, True,
+                "Aviso registrado no SIMPA. O envio automático usa o WAHA (defina WAHA_URL no .env); "
+                "por enquanto, abra a conversa pelo link direto.",
             )
-            log.save()
-
-            return {
-                "sucesso": True,
-                "status": "PENDENTE_AUTORIZACAO_API",
-                "mensagem": "Notificação registrada no SIMPA. Envio real aguardando credenciais ativas da Meta Cloud API.",
-                "log_id": log.id,
-                "destinatario": destinatario_nome,
-                "telefone": tel_limpo,
-                "link_acionamento_direto": link_direto,
-                "dependencias_externas": [
-                    "Conta Meta for Developers aprovada",
-                    "WhatsApp Business Account (WABA) ativa",
-                    "System User Access Token configurado em WHATSAPP_API_TOKEN",
-                    "ID de número de telefone configurado em WHATSAPP_PHONE_NUMBER_ID",
-                    "Template 'simpa_alerta_academico' previamente aprovado no painel da Meta",
-                ],
-            }
-
-        # Quando as credenciais estiverem ativas, realiza chamada HTTP oficial via urllib (sem libs externas)
         try:
-            url = f"{self.GRAPH_URL}/{self.phone_number_id}/messages"
-            headers = {
-                "Authorization": f"Bearer {self.token}",
-                "Content-Type": "application/json",
-            }
-            payload = {
-                "messaging_product": "whatsapp",
-                "to": tel_limpo,
-                "type": "text",
-                "text": {"body": mensagem},
-            }
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers=headers,
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            sessao = self.waha.sessao()
+            status_sessao = (sessao or {}).get("status") or "SEM_SESSAO"
+            if status_sessao != STATUS_CONECTADO:
+                return concluir(
+                    PENDENTE, True,
+                    "Aviso registrado no SIMPA. O WhatsApp do SIMPA não está conectado: conecte o número "
+                    "em Avisos → WhatsApp e reenvie, ou abra a conversa pelo link direto.",
+                    f"Sessão {self.waha.sessao_nome} no WAHA: {status_sessao}",
+                )
+            verificacao = self.waha.verificar_numero(log.destinatario_telefone)
+            if not verificacao.get("numberExists"):
+                return concluir(
+                    ERRO, False,
+                    f"O número {log.destinatario_telefone} não tem WhatsApp. Confira o telefone e reenvie.",
+                    verificacao,
+                    erro="Número sem WhatsApp.",
+                )
+            # Para números do Brasil, o WAHA pede o chatId devolvido pela verificação (com ou sem o 9)
+            chat_id = verificacao.get("chatId") or f"{log.destinatario_telefone}@c.us"
+            id_msg, resposta = self.waha.enviar_texto(chat_id, log.mensagem)
+        except ErroWaha as e:
+            return concluir(ERRO, False, f"O aviso foi registrado, mas não foi enviado. {e}", str(e), erro=str(e))
 
-            messages = data.get("messages", [])
-            meta_id = messages[0].get("id", "") if messages else ""
-            log.status_envio = "ENVIADO"
-            log.meta_message_id = meta_id
-            log.resposta_api = json.dumps(data)
-            log.save()
-            return {
-                "sucesso": True,
-                "status": "ENVIADO",
-                "meta_message_id": meta_id,
-                "log_id": log.id,
-                "link_acionamento_direto": link_direto,
-            }
+        log.meta_message_id = id_msg
+        log.entrega = "SERVER"
+        log.entrega_em = timezone.now()
+        return concluir(ENVIADO, True, "O aluno recebe o aviso no WhatsApp; entregue e lido aparecem na tabela de avisos.",
+                        resposta, mensagem_id=id_msg)
 
-        except Exception as e:
-            log.status_envio = "ERRO_API"
-            log.resposta_api = str(e)
-            log.save()
-            return {
-                "sucesso": False,
-                "status": "ERRO_API",
-                "erro": str(e),
-                "log_id": log.id,
-                "link_acionamento_direto": link_direto,
-            }
+    # ------------------------------------------------------------------
+    # Webhook (confirmações de entrega e leitura)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def registrar_ack(payload: dict) -> int:
+        """Atualiza a entrega do aviso com o message.ack do WAHA. Devolve quantos avisos mudaram."""
+        id_completo = str((payload or {}).get("id") or "")
+        if isinstance((payload or {}).get("id"), dict):
+            id_completo = payload["id"].get("_serialized", "")
+        if not id_completo or not (payload or {}).get("fromMe", True):
+            return 0
+        try:
+            ack = int(payload.get("ack"))
+        except (TypeError, ValueError):
+            ack = {v: k for k, v in ACKS.items()}.get(str(payload.get("ackName") or ""), None)
+            if ack is None:
+                return 0
+        nome = ACKS.get(ack, str(payload.get("ackName") or ""))
+        chave = chave_mensagem(id_completo)
+        logs = LogNotificacaoWhatsApp.objects.filter(meta_message_id=id_completo)
+        if not logs.exists() and chave:
+            logs = LogNotificacaoWhatsApp.objects.filter(meta_message_id__endswith=f"_{chave}")
+        ordem = {v: k for k, v in ACKS.items()}
+        mudou = 0
+        for log in logs:
+            atual = ordem.get(log.entrega, -2)
+            # A entrega só avança (lido não volta a entregue); erro sempre é registrado
+            if ack == -1 or ack > atual:
+                log.entrega = nome
+                log.entrega_em = timezone.now()
+                campos = ["entrega", "entrega_em"]
+                if ack == -1:
+                    log.status_envio = ERRO
+                    campos.append("status_envio")
+                log.save(update_fields=campos)
+                mudou += 1
+        return mudou

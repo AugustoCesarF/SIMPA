@@ -1141,7 +1141,7 @@
             const mapa = new mapboxgl.Map({
                 container: $(".mapa-vivo", cartao),
                 style: "mapbox://styles/mapbox/standard",
-                config: { basemap: { lightPreset: "night", show3dObjects: true, showPointOfInterestLabels: false, showTransitLabels: false } },
+                config: { basemap: { lightPreset: document.documentElement.dataset.tema === "claro" ? "day" : "night", show3dObjects: true, showPointOfInterestLabels: false, showTransitLabels: false } },
                 center: [p.longitude, p.latitude],
                 zoom: 17.3, pitch: 55, bearing: -18,
                 language: "pt",
