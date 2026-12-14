@@ -334,6 +334,32 @@
     });
     $("#botaoPerfil").addEventListener("click", e => abrirMenu(e.currentTarget, $("#menuPerfil")));
 
+    // Modo claro / Modo escuro: data-tema no <html>, salvo neste navegador (localStorage "simpa-tema").
+    // O CSS troca os tokens; o evento "simpa:tema" avisa o mapa e o plano de fundo.
+    const temaAtual = () => document.documentElement.dataset.tema === "claro" ? "claro" : "escuro";
+    function mostrarOpcaoTema() {
+        const botao = $("#alternarTema");
+        if (!botao) return;
+        const claro = temaAtual() === "claro";
+        $("#alternarTemaTexto").textContent = claro ? "Modo escuro" : "Modo claro";
+        $("#alternarTemaIcone").src = claro ? botao.dataset.iconeEscuro : botao.dataset.iconeClaro;
+    }
+    function aplicarTema(tema) {
+        const raiz = document.documentElement;
+        raiz.classList.add("tema-trocando");
+        if (tema === "claro") raiz.dataset.tema = "claro"; else delete raiz.dataset.tema;
+        try { localStorage.setItem("simpa-tema", tema); } catch (_) { /* sem armazenamento */ }
+        mostrarOpcaoTema();
+        document.dispatchEvent(new CustomEvent("simpa:tema", { detail: { tema } }));
+        clearTimeout(aplicarTema._t);
+        aplicarTema._t = setTimeout(() => raiz.classList.remove("tema-trocando"), 400);
+    }
+    mostrarOpcaoTema();
+    $("#alternarTema")?.addEventListener("click", () => {
+        fecharMenu();
+        aplicarTema(temaAtual() === "claro" ? "escuro" : "claro");
+    });
+
     function montarMenuCursos(menu, aoEscolher) {
         const opcoes = [["", "Todos"], ...[...estado.cursos].sort((x, y) => y.localeCompare(x, "pt-BR")).map(c => [c, c])];
         menu.innerHTML = `<p class="rotulo">Curso</p>` + opcoes.map(([v, r]) =>
@@ -873,7 +899,8 @@
 
     async function capturarImagem(alvo, formato) {
         await carregarScript(window.SIMPA_VENDOR.htmlToImage);
-        const opcoes = { backgroundColor: COR.noite, pixelRatio: 2, cacheBust: true,
+        const fundo = getComputedStyle(document.documentElement).getPropertyValue("--noite").trim() || COR.noite;
+        const opcoes = { backgroundColor: fundo, pixelRatio: 2, cacheBust: true,
             filter: n => !(n.classList && (n.classList.contains("opcoes") || n.classList.contains("zona-soltar"))) };
         const gerar = formato === "jpeg" ? window.htmlToImage.toJpeg : window.htmlToImage.toPng;
         try {

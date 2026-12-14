@@ -30,7 +30,8 @@ SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-chave-padrao-troque-no-env
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+# host.docker.internal: o WAHA (no Docker) chama o webhook do SIMPA por esse nome
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]", "host.docker.internal"]
 
 
 # Application definition
@@ -247,6 +248,20 @@ OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "").strip().strip("\"'").strip()
 ATLAS_RACIOCINIO = os.getenv("ATLAS_RACIOCINIO", "1").strip().lower() not in ("0", "false", "nao", "não", "")
 # Perguntas por pessoa por dia (0 = sem limite)
 ATLAS_LIMITE_DIARIO = int(os.getenv("ATLAS_LIMITE_DIARIO", "50") or 0)
+
+# Avisos pelo WhatsApp — WAHA (WhatsApp HTTP API, https://waha.devlike.pro/).
+# O WAHA roda no Docker (docker-compose.waha.yml) com um número da instituição pareado
+# pelo QR code na tela de Avisos. Sem WAHA_URL, os avisos ficam pendentes e saem pelo link direto.
+WAHA_URL = os.getenv("WAHA_URL", "").strip().rstrip("/")
+WAHA_API_KEY = os.getenv("WAHA_API_KEY", "").strip()
+WAHA_SESSION = os.getenv("WAHA_SESSION", "default").strip() or "default"
+# Endereço que o WAHA chama com as confirmações de entrega e leitura (message.ack)
+WAHA_WEBHOOK_URL = os.getenv("WAHA_WEBHOOK_URL", "").strip()
+# Segredo da assinatura HMAC (SHA-512) do webhook; sem ele o webhook fica desligado
+WAHA_WEBHOOK_HMAC_KEY = os.getenv("WAHA_WEBHOOK_HMAC_KEY", "").strip()
+WAHA_TIMEOUT = float(os.getenv("WAHA_TIMEOUT", "15") or 15)
+# Segundos de "digitando..." antes de cada envio (recomendação do WAHA contra bloqueios)
+WAHA_DIGITANDO_SEGUNDOS = float(os.getenv("WAHA_DIGITANDO_SEGUNDOS", "1.5") or 0)
 
 # Configurações desta máquina (não versionadas)
 try:

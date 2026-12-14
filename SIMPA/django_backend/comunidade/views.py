@@ -1,3 +1,6 @@
+import hashlib
+import hmac
+import json
 import secrets
 
 from django.conf import settings
@@ -18,6 +21,7 @@ from .serializers import (
     LogNotificacaoWhatsAppSerializer,
 )
 from .services import WhatsAppService
+from .waha import ErroWaha
 from estudantes.models import Estudante
 from turmas.models import Turma
 
@@ -184,17 +188,17 @@ class RespostaDuvidaViewSet(viewsets.ModelViewSet):
 
 
 # ---------------------------------------------------------------------------
-# IE03 — Integração WhatsApp (Notificações e Status Oficial Meta)
+# IE03 — Avisos pelo WhatsApp (WAHA — WhatsApp HTTP API)
 # ---------------------------------------------------------------------------
 class WhatsAppNotificacaoView(APIView):
     """
-    IE03 — Envio oficial de Notificação via WhatsApp e Auditoria de Grupos.
+    IE03 — Avisos pelo WhatsApp: lista os avisos registrados e envia novos pelo WAHA.
     Restrito a professores/equipe e administradores (RBAC).
     """
     permission_classes = [IsEquipe]
 
     def get(self, request):
-        """Retorna o status da integração e os logs recentes de notificação."""
+        """Avisos recentes e os grupos das turmas. A conexão do WAHA fica em whatsapp/conexao/."""
         service = WhatsAppService()
         logs = LogNotificacaoWhatsApp.objects.select_related("estudante", "turma").all()[:200]
         serializer = LogNotificacaoWhatsAppSerializer(logs, many=True)
@@ -207,15 +211,11 @@ class WhatsAppNotificacaoView(APIView):
 
         return Response(
             {
-                "integracao_oficial": "Meta WhatsApp Business Cloud API (Graph API v19.0)",
+                "integracao_oficial": "WAHA — WhatsApp HTTP API (https://waha.devlike.pro/)",
                 "configurado": service.is_configured(),
-                "phone_number_id_definido": bool(service.phone_number_id),
-                "politica_meta_grupos": (
-                    "Conforme as diretrizes oficiais da Meta, a WhatsApp Business Cloud API "
-                    "não suporta o envio programático automático de templates para grupos públicos. "
-                    "Para grupos de turmas, a solução homologada pela plataforma consiste na "
-                    "disponibilização do link de convite oficial (https://chat.whatsapp.com/...) "
-                    "através do cadastro de cada turma (IE04) ou canais de transmissão autorizados."
+                "politica_grupos": (
+                    "Os avisos individuais saem pelo número do SIMPA conectado ao WAHA. Os grupos das "
+                    "turmas continuam pelo link de convite (https://chat.whatsapp.com/...) cadastrado em cada turma."
                 ),
                 "total_notificacoes_registradas": LogNotificacaoWhatsApp.objects.count(),
                 "logs_recentes": serializer.data,
@@ -226,7 +226,9 @@ class WhatsAppNotificacaoView(APIView):
 
     def post(self, request):
         """
-        Dispara uma notificação de risco ou aviso acadêmico via WhatsApp.
+        Registra um aviso (alerta de risco ou mensagem personalizada) e o envia pelo WAHA.
+        O aviso fica salvo mesmo quando o envio não acontece: a resposta diz o status e
+        traz o link direto para abrir a conversa à mão.
         """
         destinatario_nome = request.data.get("destinatario_nome")
         destinatario_telefone = request.data.get("destinatario_telefone")
@@ -250,11 +252,15 @@ class WhatsAppNotificacaoView(APIView):
                 {"error": "Informe 'destinatario_nome' e 'destinatario_telefone' (ou 'aluno_id' cadastrado com telefone)."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if len(WhatsAppService().sanitizar_telefone(destinatario_telefone)) < 12:
+            return Response(
+                {"destinatario_telefone": ["Informe o telefone com DDD, por exemplo (62) 99184-2710."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         turma = Turma.objects.filter(id=turma_id).first() if turma_id else None
 
-        service = WhatsAppService()
-        resultado = service.enviar_notificacao_risco(
+        resultado = WhatsAppService().enviar_notificacao_risco(
             destinatario_nome=destinatario_nome,
             destinatario_telefone=destinatario_telefone,
             aluno=aluno,
@@ -264,14 +270,50 @@ class WhatsAppNotificacaoView(APIView):
             mensagem_personalizada=mensagem_personalizada,
             tipo_notificacao=tipo_notificacao,
         )
+        return Response(resultado, status=status.HTTP_200_OK)
 
-        return Response(resultado, status=status.HTTP_200_OK if resultado.get("sucesso") else status.HTTP_502_BAD_GATEWAY)
+
+class WhatsAppAvisoExcluirView(APIView):
+    """
+    IE03 — Avisos: exclui registros da tabela de avisos (equipe e administradores).
+    DELETE whatsapp/<pk>/ exclui um aviso; POST whatsapp/excluir/ {"ids": [...]} exclui os selecionados.
+    Excluir só apaga o registro no SIMPA: uma mensagem já enviada continua no WhatsApp do aluno.
+    """
+    permission_classes = [IsEquipe]
+
+    def delete(self, request, pk):
+        apagados, _ = LogNotificacaoWhatsApp.objects.filter(pk=pk).delete()
+        if not apagados:
+            return Response({"error": "Aviso não encontrado."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def post(self, request):
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
+            return Response({"ids": ["Informe a lista de avisos a excluir."]}, status=status.HTTP_400_BAD_REQUEST)
+        apagados, _ = LogNotificacaoWhatsApp.objects.filter(pk__in=ids).delete()
+        return Response({"excluidos": apagados}, status=status.HTTP_200_OK)
+
+
+class WhatsAppAvisoEnviarView(APIView):
+    """IE03 — Avisos: envia pelo WAHA um aviso que ficou pendente ou deu erro."""
+    permission_classes = [IsEquipe]
+
+    def post(self, request, pk):
+        log = LogNotificacaoWhatsApp.objects.filter(pk=pk).first()
+        if log is None:
+            return Response({"error": "Aviso não encontrado."}, status=status.HTTP_404_NOT_FOUND)
+        if log.status_envio == "ENVIADO":
+            return Response({"error": "Este aviso já foi enviado pelo WhatsApp."}, status=status.HTTP_400_BAD_REQUEST)
+        resultado = WhatsAppService().enviar_log(log)
+        resultado["aviso"] = LogNotificacaoWhatsAppSerializer(log).data
+        return Response(resultado, status=status.HTTP_200_OK)
 
 
 class WhatsAppAvisoStatusView(APIView):
     """
     IE03 — Avisos: marca um aviso como concluído (enviado pelo link direto do WhatsApp)
-    ou o devolve para pendente. Os avisos não são apagados: o histórico é a auditoria.
+    ou o devolve para pendente.
     """
     permission_classes = [IsEquipe]
 
@@ -280,8 +322,101 @@ class WhatsAppAvisoStatusView(APIView):
         if log is None:
             return Response({"error": "Aviso não encontrado."}, status=status.HTTP_404_NOT_FOUND)
         if log.status_envio == "ENVIADO":
-            return Response({"error": "Este aviso já foi enviado pela API oficial."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "Este aviso já foi enviado pelo WhatsApp."}, status=status.HTTP_400_BAD_REQUEST)
         concluido = bool(request.data.get("concluido", True))
-        log.status_envio = "CONCLUIDO_MANUAL" if concluido else "PENDENTE_AUTORIZACAO_API"
+        log.status_envio = "CONCLUIDO_MANUAL" if concluido else "PENDENTE_CONEXAO"
         log.save(update_fields=["status_envio"])
         return Response(LogNotificacaoWhatsAppSerializer(log).data, status=status.HTTP_200_OK)
+
+
+class WhatsAppConexaoView(APIView):
+    """
+    IE03 — Conexão do número do SIMPA no WAHA.
+    GET (equipe): status da sessão. POST (administrador): {"acao": "conectar" | "desconectar" | "codigo",
+    "telefone": "..."} — "codigo" pede o código de pareamento pelo número, em vez do QR code.
+    """
+    permission_classes = [IsEquipe]
+
+    def get(self, request):
+        estado = WhatsAppService().estado_conexao()
+        estado["pode_gerenciar"] = request.user.is_superuser
+        return Response(estado, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        if not request.user.is_superuser:
+            return Response({"error": "Só administradores conectam ou desconectam o WhatsApp do SIMPA."},
+                            status=status.HTTP_403_FORBIDDEN)
+        service = WhatsAppService()
+        if not service.is_configured():
+            return Response({"error": "Defina WAHA_URL no .env do SIMPA e reinicie o servidor."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        acao = str(request.data.get("acao") or "").strip()
+        extra = {}
+        try:
+            if acao == "conectar":
+                service.conectar()
+            elif acao == "desconectar":
+                service.waha.desconectar()
+            elif acao == "codigo":
+                telefone = service.sanitizar_telefone(request.data.get("telefone") or "")
+                if len(telefone) < 12:
+                    return Response({"telefone": ["Informe o número com DDD, por exemplo (62) 99184-2710."]},
+                                    status=status.HTTP_400_BAD_REQUEST)
+                extra["codigo"] = (service.waha.pedir_codigo(telefone) or {}).get("code", "")
+            else:
+                return Response({"error": "Ação inválida: use conectar, desconectar ou codigo."},
+                                status=status.HTTP_400_BAD_REQUEST)
+        except ErroWaha as e:
+            return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
+        estado = service.estado_conexao()
+        estado.update(extra, pode_gerenciar=True)
+        return Response(estado, status=status.HTTP_200_OK)
+
+
+class WhatsAppQrView(APIView):
+    """IE03 — QR code atual da sessão do WAHA (base64), para parear o número pelo celular."""
+    permission_classes = [IsEquipe]
+
+    def get(self, request):
+        if not request.user.is_superuser:
+            return Response({"error": "Só administradores conectam o WhatsApp do SIMPA."},
+                            status=status.HTTP_403_FORBIDDEN)
+        service = WhatsAppService()
+        estado = service.estado_conexao()
+        if estado["status"] != "SCAN_QR_CODE":
+            return Response({"status": estado["status"], "error": "Não há QR code para ler agora."},
+                            status=status.HTTP_409_CONFLICT)
+        try:
+            qr = service.waha.qr() or {}
+        except ErroWaha as e:
+            return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response({"status": estado["status"], "mimetype": qr.get("mimetype", "image/png"),
+                         "data": qr.get("data", "")}, status=status.HTTP_200_OK)
+
+
+class WhatsAppWebhookView(APIView):
+    """
+    IE03 — Webhook do WAHA: recebe message.ack (enviado, entregue, lido) e session.status.
+    Sem login: a autenticidade vem da assinatura HMAC SHA-512 do corpo (X-Webhook-Hmac),
+    feita com WAHA_WEBHOOK_HMAC_KEY. Sem essa chave no .env, o webhook fica desligado.
+    """
+    authentication_classes = []
+    permission_classes = []
+
+    def post(self, request):
+        chave = str(getattr(settings, "WAHA_WEBHOOK_HMAC_KEY", "") or "")
+        if not chave:
+            return Response({"error": "Webhook desligado: defina WAHA_WEBHOOK_HMAC_KEY."},
+                            status=status.HTTP_403_FORBIDDEN)
+        assinatura = request.headers.get("X-Webhook-Hmac", "")
+        esperada = hmac.new(chave.encode("utf-8"), request.body, hashlib.sha512).hexdigest()
+        if not assinatura or not hmac.compare_digest(assinatura.lower(), esperada):
+            return Response({"error": "Assinatura inválida."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            evento = json.loads(request.body.decode("utf-8") or "{}")
+        except ValueError:
+            return Response({"error": "JSON inválido."}, status=status.HTTP_400_BAD_REQUEST)
+        atualizados = 0
+        if evento.get("event") == "message.ack":
+            atualizados = WhatsAppService.registrar_ack(evento.get("payload") or {})
+        return Response({"ok": True, "atualizados": atualizados}, status=status.HTTP_200_OK)

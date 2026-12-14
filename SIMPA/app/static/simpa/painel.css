@@ -16,6 +16,20 @@
     --vermelho-20: rgba(235, 37, 40, 0.2);
     --roxo-20: rgba(99, 102, 241, 0.2);
 
+    /* Tokens de tema (Modo escuro é o padrão; o Modo claro troca só estes valores) */
+    --tinta-rgb: 248, 250, 252;          /* realces de hover sobre o fundo */
+    --noite-rgb: 25, 28, 30;
+    --cinza-escuro-rgb: 45, 49, 51;
+    --cinza-claro-rgb: 142, 145, 147;
+    --sombra-rgb: 0, 0, 0;
+    --sombra-forca: 1;
+    --sobre-cor: #F8FAFC;                /* texto e ícones sobre azul, vermelho e roxo */
+    --erro-texto: var(--erro-texto);
+    --dica-fundo: #111315;
+    --chip-hover: #22262a;
+    --mapa-fundo: #1b1f2b;
+    --icone-filtro: none;                /* ícones brancos do protótipo; no claro viram grafite */
+
     --fonte: "SIMPA Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     --texto-p: 16px;
     --texto-small: 13.33px;
@@ -31,6 +45,47 @@
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { color-scheme: dark; }
+
+/* ---------- Modo claro (esquema de cores alternativo) ----------
+   Mesmos papéis do Figma com valores claros: Noite = fundo, Grafite = cartões,
+   Cinza-escuro = bordas e controles, Cinza-claro = texto secundário, Branco = texto. */
+html[data-tema="claro"] {
+    color-scheme: light;
+    --noite: #F2F4F7;
+    --grafite: #FFFFFF;
+    --cinza-escuro: #DCE0E5;
+    --cinza-claro: #5D6369;
+    --branco: #16191B;
+    --azul: #2563EB;
+    --vermelho: #DC2626;
+    --roxo: #4F46E5;
+    --azul-20: rgba(37, 99, 235, 0.12);
+    --vermelho-20: rgba(220, 38, 38, 0.12);
+    --roxo-20: rgba(79, 70, 229, 0.12);
+    --tinta-rgb: 22, 25, 27;
+    --noite-rgb: 242, 244, 247;
+    --cinza-escuro-rgb: 220, 224, 229;
+    --cinza-claro-rgb: 93, 99, 105;
+    --sombra-rgb: 15, 23, 42;
+    --sombra-forca: 0.35;
+    --erro-texto: #DC2626;
+    --dica-fundo: #FFFFFF;
+    --chip-hover: #EEF1F5;
+    --mapa-fundo: #E6EAF0;
+    --icone-filtro: invert(0.92);
+}
+/* Ícones do protótipo são brancos (#F8FAFC) ou cinza (#8E9193): no claro ficam escuros.
+   Os azuis (-ativo), a logo, a bússola e os ícones sobre azul ou vermelho continuam como estão. */
+html[data-tema="claro"] img[src*="/icons/"]:not([src*="-ativo"]):not([src*="logo-simpa"]):not([src*="bussola"]):not([src$="/inicio.svg"]) {
+    filter: var(--icone-filtro);
+}
+html[data-tema="claro"] :is(.botao-primario, .botao-perigo, .ferramenta.enviar, .icone-comunidade, .chip.ativo, .contador-pedidos, .popover-atlas:hover, .avatar-perfil, .perfil) img[src*="/icons/"] {
+    filter: none;
+}
+/* Troca de tema suave (sem animar a primeira pintura) */
+html.tema-trocando, html.tema-trocando *, html.tema-trocando *::before, html.tema-trocando *::after {
+    transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease, fill 0.35s ease, stroke 0.35s ease, filter 0.35s ease !important;
+}
 body {
     font-family: var(--fonte);
     font-size: var(--texto-p);
@@ -132,7 +187,7 @@ img { display: block; }
     display: inline-flex; align-items: center; justify-content: center;
     border-radius: 6px;
 }
-.botao-icone:hover { background: rgba(248, 250, 252, 0.06); }
+.botao-icone:hover { background: rgba(var(--tinta-rgb), 0.06); }
 .painel-nav { display: flex; flex-direction: column; gap: 16px; width: 240px; }
 .painel-nav a {
     display: flex; align-items: center; gap: 8px;
@@ -145,7 +200,7 @@ img { display: block; }
     transition: background var(--dur-rapido);
 }
 .painel-nav a span { text-box: trim-both cap alphabetic; }
-.painel-nav a:hover { background: rgba(248, 250, 252, 0.04); }
+.painel-nav a:hover { background: rgba(var(--tinta-rgb), 0.04); }
 .painel-nav a.ativo { background: var(--azul-20); color: var(--azul); }
 /* Social: SUAS COMUNIDADES */
 .painel-social { gap: 24px; }
@@ -212,12 +267,12 @@ img { display: block; }
 .botao > span { text-box: trim-both cap alphabetic; }
 .botao:hover { background: var(--cinza-escuro); border-color: var(--cinza-escuro); }
 .botao.raio-10 { border-radius: 10px; }
-.botao-primario { background: var(--azul); border-color: transparent; }
+.botao-primario { background: var(--azul); border-color: transparent; color: var(--sobre-cor); }
 .botao-primario:hover { background: #1d4fd0; border-color: transparent; }
 /* Estado "Active" (menu aberto): fundo Azul 20%, texto e ícones azuis */
 .botao.ativo, .botao.ativo:hover { background: var(--azul-20); border-color: transparent; color: var(--azul); }
 .botao-secundario { color: var(--cinza-claro); height: 38px; }
-.botao-perigo { background: var(--vermelho); border-color: transparent; height: 38px; }
+.botao-perigo { background: var(--vermelho); border-color: transparent; height: 38px; color: var(--sobre-cor); }
 .botao-perigo:hover { background: #c81e21; border-color: transparent; }
 .botao-primario.compacto { height: 38px; }
 
@@ -244,7 +299,7 @@ img { display: block; }
     background: var(--grafite);
     border: 1px solid var(--cinza-escuro);
     border-radius: var(--raio-controle);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 12px 32px rgba(var(--sombra-rgb), calc(0.35 * var(--sombra-forca)));
 }
 .campo-selecao > .opcoes { top: calc(100% + 8px); left: 0; width: 100%; }
 .opcao {
@@ -258,7 +313,7 @@ img { display: block; }
     white-space: nowrap;
 }
 .opcao > span { text-box: trim-both cap alphabetic; }
-.opcao:hover { background: rgba(45, 49, 51, 0.6); }
+.opcao:hover { background: rgba(var(--cinza-escuro-rgb), 0.6); }
 .opcao.selecionada, .opcao.selecionada:hover { background: var(--azul-20); color: var(--azul); }
 
 /* Menus suspensos (Filtrar, ações da linha, perfil) */
@@ -269,7 +324,7 @@ img { display: block; }
     background: var(--grafite);
     border: 1px solid var(--cinza-escuro);
     border-radius: var(--raio-controle);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 12px 32px rgba(var(--sombra-rgb), calc(0.35 * var(--sombra-forca)));
     display: flex; flex-direction: column; gap: 10px;
 }
 .menu.direita { left: auto; right: 0; }
@@ -296,7 +351,7 @@ img { display: block; }
 /* Passar o mouse na foto do modal: ícone de mídia e "Enviar" sobre um véu Noite 70%, como no protótipo */
 .avatar-perfil .avatar-trocar {
     position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    background: rgba(25, 28, 30, 0.7); color: var(--branco); font-size: 11.11px; font-weight: 500;
+    background: rgba(var(--noite-rgb), 0.7); color: var(--branco); font-size: 11.11px; font-weight: 500;
     opacity: 0; transition: opacity var(--dur-rapido) var(--ease-suave);
 }
 .avatar-perfil .avatar-trocar img { width: 16px; height: 16px; }
@@ -343,7 +398,7 @@ img { display: block; }
 .selo.azul { background: var(--azul-20); color: var(--azul); }
 .selo.vermelho { background: var(--vermelho-20); color: var(--vermelho); }
 .selo.roxo { background: var(--roxo-20); color: var(--roxo); }
-.selo.neutro { background: rgba(142, 145, 147, 0.15); color: var(--cinza-claro); }
+.selo.neutro { background: rgba(var(--cinza-claro-rgb), 0.15); color: var(--cinza-claro); }
 
 /* Gráficos */
 .graficos { display: grid; gap: var(--espaco-secao); }
@@ -382,12 +437,12 @@ img { display: block; }
 .dica {
     position: fixed; z-index: 80; pointer-events: none;
     padding: 8px 10px;
-    background: #111315;
+    background: var(--dica-fundo);
     border: 1px solid var(--cinza-escuro);
     border-radius: 8px;
     font-size: var(--texto-small);
     line-height: 1.45;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 8px 24px rgba(var(--sombra-rgb), calc(0.4 * var(--sombra-forca)));
     max-width: 260px;
 }
 .dica strong { font-weight: 600; }
@@ -414,7 +469,7 @@ img { display: block; }
 }
 .chip span { text-box: trim-both cap alphabetic; }
 .chip:hover { border-color: var(--cinza-claro); }
-.chip.ativo { background: var(--azul); border-color: transparent; color: var(--branco); }
+.chip.ativo { background: var(--azul); border-color: transparent; color: var(--sobre-cor); }
 
 .tabela { display: flex; flex-direction: column; gap: 16px; overflow-x: auto; }
 .cartao-tabela .tabela { flex: 1; min-height: 0; overflow-y: hidden; }
@@ -523,7 +578,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: n
     background: var(--cinza-escuro);
     border: 1px solid var(--cinza-escuro);
     border-radius: 16px;
-    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 16px 40px rgba(var(--sombra-rgb), calc(0.45 * var(--sombra-forca)));
     pointer-events: none;
     will-change: transform;
 }
@@ -532,14 +587,14 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: n
     position: absolute; top: -10px; right: -10px;
     min-width: 24px; height: 24px; padding: 0 7px;
     display: flex; align-items: center; justify-content: center;
-    border-radius: 12px; background: var(--azul); color: var(--branco);
+    border-radius: 12px; background: var(--azul); color: var(--sobre-cor);
     font-size: var(--texto-small);
 }
 .zona-soltar {
     position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
     /* Cobre toda a lista, em Cinza-escuro a 50%: as linhas continuam visíveis por baixo (protótipo) */
-    background: rgba(45, 49, 51, 0.5);
+    background: rgba(var(--cinza-escuro-rgb), 0.5);
     border: 1px dashed var(--cinza-claro);
     border-radius: 16px;
     text-align: center;
@@ -555,7 +610,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: n
 /* ---------- Modais ---------- */
 .modal-fundo {
     position: fixed; inset: 0; z-index: 100;
-    background: rgba(0, 0, 0, 0.3);
+    background: rgba(var(--sombra-rgb), calc(0.3 * var(--sombra-forca)));
     /* "Background blur 3" do Figma (o raio do Figma equivale ao dobro do blur do CSS) */
     -webkit-backdrop-filter: blur(1.5px);
     backdrop-filter: blur(1.5px);
@@ -578,7 +633,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: n
 .modal-topo h2 { font-size: 20px; font-weight: 500; }
 .modal-topo p { color: var(--cinza-claro); margin-top: 6px; }
 .fechar { width: 32px; height: 32px; border-radius: 8px; font-size: 22px; line-height: 1; color: var(--cinza-claro); }
-.fechar:hover { background: rgba(248, 250, 252, 0.06); color: var(--branco); }
+.fechar:hover { background: rgba(var(--tinta-rgb), 0.06); color: var(--branco); }
 .formulario { display: flex; flex-direction: column; gap: 24px; }
 .campo { display: flex; flex-direction: column; gap: 8px; }
 .campo input, .campo .caminho {
@@ -586,17 +641,17 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: n
     background: transparent;
     border: 1px solid var(--cinza-escuro);
     border-radius: 11px;
-    color: #fff;
+    color: var(--branco);
     outline: none;
     width: 100%;
 }
 .campo input:focus { border-color: var(--azul); }
 .campo .caminho { display: flex; align-items: center; gap: 8px; text-align: left; }
-.campo .caminho:hover { background: rgba(45, 49, 51, 0.6); }
+.campo .caminho:hover { background: rgba(var(--cinza-escuro-rgb), 0.6); }
 .campo .caminho span { text-box: trim-both cap alphabetic; white-space: nowrap; overflow: clip; overflow-clip-margin: 4px; text-overflow: ellipsis; }
-.campo .erro { color: #f87171; font-size: var(--texto-small); }
+.campo .erro { color: var(--erro-texto); font-size: var(--texto-small); }
 .campo .erro:empty, .erro-geral:empty { display: none; }
-.erro-geral { color: #f87171; font-size: var(--texto-small); line-height: 1.4; }
+.erro-geral { color: var(--erro-texto); font-size: var(--texto-small); line-height: 1.4; }
 .modal-acoes { display: flex; justify-content: flex-end; gap: 7px; }
 .modal-titulo { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .botao-fechar { width: 20px; height: 20px; border-radius: 6px; display: flex; align-items: center; justify-content: center; }
@@ -621,7 +676,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: n
 .popover-selecao {
     position: absolute; z-index: 20; display: flex; align-items: center; gap: 4px; padding: 4px;
     background: var(--noite); border: 1px solid var(--cinza-escuro); border-radius: 12px;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5); transform-origin: 50% 100%;
+    box-shadow: 0 14px 36px rgba(var(--sombra-rgb), calc(0.5 * var(--sombra-forca))); transform-origin: 50% 100%;
 }
 .popover-selecao button {
     height: 32px; padding: 0 10px; display: flex; align-items: center; gap: 8px; border-radius: 8px;
@@ -630,9 +685,9 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: n
 }
 .popover-selecao button > span { text-box: trim-both cap alphabetic; }
 .popover-selecao .icone { width: 16px; height: 16px; }
-.popover-selecao button:hover { background: rgba(248, 250, 252, 0.06); color: var(--branco); }
+.popover-selecao button:hover { background: rgba(var(--tinta-rgb), 0.06); color: var(--branco); }
 .popover-selecao .popover-atlas { background: var(--azul-20); color: var(--azul); }
-.popover-selecao .popover-atlas:hover, .popover-selecao .popover-atlas:focus-visible { background: var(--azul); color: var(--branco); }
+.popover-selecao .popover-atlas:hover, .popover-selecao .popover-atlas:focus-visible { background: var(--azul); color: var(--sobre-cor); }
 .popover-selecao .popover-atlas:hover .icone, .popover-selecao .popover-atlas:focus-visible .icone { filter: brightness(0) invert(1); }
 .risco-atlas {
     display: flex; gap: 12px; padding: 14px; border-radius: 12px;
@@ -681,7 +736,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: n
 .dia > span { text-box: trim-both cap alphabetic; }
 .dia:hover:not(:disabled) { background: var(--cinza-escuro); }
 .dia.hoje { border-color: var(--cinza-escuro); color: var(--azul); }
-.dia.selecionado, .dia.selecionado:hover { background: var(--azul); border-color: transparent; color: var(--branco); }
+.dia.selecionado, .dia.selecionado:hover { background: var(--azul); border-color: transparent; color: var(--sobre-cor); }
 .dia:disabled { color: var(--cinza-claro); opacity: 0.35; cursor: default; }
 .dia:focus-visible, .botao-mes:focus-visible { outline: 2px solid var(--azul); outline-offset: 1px; }
 .calendario-rodape { display: flex; justify-content: space-between; border-top: 1px solid var(--cinza-escuro); padding-top: 12px; }
@@ -699,7 +754,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; user-select: n
     position: absolute; z-index: 5; top: 32px; bottom: 32px; left: 13px; width: 354px;
     display: flex; flex-direction: column; gap: 16px; padding: 16px;
     background: var(--grafite); border: 1px solid var(--cinza-escuro); border-radius: 16px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 10px 28px rgba(var(--sombra-rgb), calc(0.35 * var(--sombra-forca)));
 }
 .gps-painel[hidden] { display: none; }
 .gps-busca { width: 100%; height: 46px; flex-shrink: 0; }
@@ -740,7 +795,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .gps-cartao {
     display: flex; flex-direction: column; gap: 8px; padding: 16px;
     background: var(--grafite); border: 1px solid var(--cinza-escuro); border-radius: 16px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 10px 28px rgba(var(--sombra-rgb), calc(0.35 * var(--sombra-forca)));
 }
 .gps-resumo-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .gps-resumo-topo h2 { flex: 1; font-size: var(--texto-h6, 19.2px); font-weight: 500; text-box: trim-both cap alphabetic; min-width: 0; overflow: clip; overflow-clip-margin: 6px; text-overflow: ellipsis; white-space: nowrap; }
@@ -774,7 +829,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 /* Botões do mapa (Ações e Zoom e Bússola): pilhas de 44px, raio 12 nas pontas */
 .gps-botoes {
     position: absolute; z-index: 5; right: 32px; display: flex; flex-direction: column;
-    border-radius: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    border-radius: 12px; box-shadow: 0 10px 28px rgba(var(--sombra-rgb), calc(0.35 * var(--sombra-forca)));
 }
 .gps-acoes-mapa { top: 32px; }
 .gps-zoom { bottom: 32px; }
@@ -805,7 +860,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .pino {
     width: 32px; height: 40px; padding: 0; position: relative;
     display: flex; justify-content: center;
-    filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+    filter: drop-shadow(0 4px 6px rgba(var(--sombra-rgb), calc(0.45 * var(--sombra-forca))));
     transition: transform var(--dur-rapido) var(--ease-saida);
     transform-origin: 50% 100%;
 }
@@ -816,7 +871,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .pino > span {
     position: relative; width: 32px; height: 32px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
-    background: var(--azul); color: var(--branco);
+    background: var(--azul); color: var(--sobre-cor);
     border: 2px solid var(--branco);
     font-size: 14px; font-weight: 600; letter-spacing: 0.2px;
 }
@@ -833,7 +888,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .marcador-usuario { width: 22px; height: 22px; position: relative; pointer-events: none; }
 .marcador-usuario .ponto {
     position: absolute; inset: 3px; border-radius: 50%;
-    background: var(--azul); border: 3px solid var(--branco);
+    background: var(--azul); border: 3px solid var(--sobre-cor);
     box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.6); animation: pulsar-usuario 2s ease-out infinite;
 }
 .marcador-usuario .cone {
@@ -990,7 +1045,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
     padding: 8px 12px; border: 1px solid var(--cinza-escuro); border-radius: 12px;
     color: var(--branco); text-decoration: none; min-width: 0;
 }
-.postagem-link:hover { background: rgba(45, 49, 51, 0.6); }
+.postagem-link:hover { background: rgba(var(--cinza-escuro-rgb), 0.6); }
 .postagem-link span { flex: 1; min-width: 0; text-box: trim-both cap alphabetic; white-space: nowrap; overflow: clip; overflow-clip-margin: 6px; text-overflow: ellipsis; }
 .editar-postagem { display: flex; flex-direction: column; gap: 8px; }
 .editar-postagem textarea, .editar-postagem input {
@@ -1022,7 +1077,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
     color: var(--branco); text-align: left;
 }
 .opcao-enquete > span { position: relative; text-box: trim-both cap alphabetic; white-space: nowrap; }
-.opcao-enquete .barra { position: absolute; inset: 0 auto 0 0; background: rgba(248, 250, 252, 0.04); transform-origin: left center; transition: width var(--dur-grafico) var(--ease-saida), background-color var(--dur-rapido); }
+.opcao-enquete .barra { position: absolute; inset: 0 auto 0 0; background: rgba(var(--tinta-rgb), 0.04); transform-origin: left center; transition: width var(--dur-grafico) var(--ease-saida), background-color var(--dur-rapido); }
 .opcao-enquete { transition: background-color var(--dur-medio), border-color var(--dur-medio), color var(--dur-medio); }
 .opcao-enquete .pct { font-variant-numeric: tabular-nums; }
 .opcao-enquete.votando { pointer-events: none; }
@@ -1034,7 +1089,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .engajamento { display: flex; align-items: center; gap: 16px; }
 .acao-post { display: inline-flex; align-items: center; gap: 8px; color: var(--branco); border-radius: 8px; }
 .acao-post > span { text-box: trim-both cap alphabetic; font-variant-numeric: tabular-nums; }
-.acao-post:hover img { filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.6)); }
+.acao-post:hover img { filter: var(--icone-filtro) drop-shadow(0 0 6px rgba(37, 99, 235, 0.6)); }
 .acao-post.ativo { color: var(--azul); }
 .acao-post.pulsar img { animation: curtir var(--dur-medio) var(--ease-saida); }
 @keyframes curtir { 40% { transform: scale(1.3) rotate(-8deg); } 100% { transform: none; } }
@@ -1078,7 +1133,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .pedido { display: flex; flex-direction: column; gap: 12px; }
 .pedido-acoes { display: flex; gap: 8px; padding-left: 54px; }
 .pedido-acoes .botao { height: 34px; padding: 6px 12px; }
-.contador-pedidos { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--azul); color: var(--branco); font-size: 12px; font-weight: 500; margin-left: auto; }
+.contador-pedidos { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--azul); color: var(--sobre-cor); font-size: 12px; font-weight: 500; margin-left: auto; }
 .postar-entrar { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--cinza-claro); padding: 2px 0 0; }
 .postar-entrar .botao { height: 34px; padding: 6px 12px; flex-shrink: 0; }
 
@@ -1108,7 +1163,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
     transition: background var(--dur-rapido);
 }
 .botao-lateral span { text-box: trim-both cap alphabetic; }
-.botao-lateral:hover { background: rgba(248, 250, 252, 0.04); }
+.botao-lateral:hover { background: rgba(var(--tinta-rgb), 0.04); }
 
 /* Modais da Comunidade */
 .modal .pesquisa.largo { width: 100%; }
@@ -1129,7 +1184,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .enviar-imagem { position: relative; cursor: pointer; border: none; padding: 0; }
 .enviar-imagem .enviar-sobreposicao {
     position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
-    background: rgba(25, 28, 30, 0.7); color: var(--branco); opacity: 0; transition: opacity var(--dur-rapido);
+    background: rgba(var(--noite-rgb), 0.7); color: var(--branco); opacity: 0; transition: opacity var(--dur-rapido);
 }
 .enviar-imagem .enviar-sobreposicao span { text-box: trim-both cap alphabetic; }
 /* Ícone de 46px (comunidade e foto de perfil): ícone de mídia 16px e "Enviar" em 11,11px, como no protótipo */
@@ -1153,7 +1208,7 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .gerenciar-membros .gerenciar-linha.removido .membro { opacity: 0.45; }
 .gerenciar-membros .gerenciar-linha.removido .membro .textos > span:first-child { text-decoration: line-through; }
 .botao-lateral.ver-tudo { height: 46px; padding: 8px 12px; background: var(--grafite); }
-.botao-lateral.ver-tudo:hover { background: rgba(45, 49, 51, 0.6); }
+.botao-lateral.ver-tudo:hover { background: rgba(var(--cinza-escuro-rgb), 0.6); }
 #modalGerenciarMembros .modal { gap: 16px; }
 
 @media (max-width: 1100px) {
@@ -1168,9 +1223,9 @@ button.gps-item:hover { background: var(--cinza-escuro); }
 .fundo-gradiente {
     position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
     background:
-        radial-gradient(120% 80% at 80% 0%, rgba(142, 145, 147, 0.10), transparent 60%),
-        radial-gradient(90% 70% at 10% 100%, rgba(45, 49, 51, 0.55), transparent 70%),
-        linear-gradient(160deg, #1E2123 0%, #191C1E 55%, #1E2123 100%);
+        radial-gradient(120% 80% at 80% 0%, rgba(var(--cinza-claro-rgb), 0.10), transparent 60%),
+        radial-gradient(90% 70% at 10% 100%, rgba(var(--cinza-escuro-rgb), 0.55), transparent 70%),
+        linear-gradient(160deg, var(--grafite) 0%, var(--noite) 55%, var(--grafite) 100%);
 }
 .fundo-gradiente iframe { width: 100%; height: 100%; border: 0; display: block; opacity: 0; transition: opacity var(--dur-grafico) var(--ease-suave); }
 .fundo-gradiente iframe.carregado { opacity: 1; }
@@ -1186,7 +1241,7 @@ body { background: var(--noite); }
     background: var(--grafite);
     border: 1px solid var(--cinza-escuro);
     border-radius: var(--raio-controle);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 12px 32px rgba(var(--sombra-rgb), calc(0.35 * var(--sombra-forca)));
     color: var(--branco);
     pointer-events: auto;
 }
@@ -1197,7 +1252,7 @@ body { background: var(--noite); }
 }
 .toast-selo svg { width: 14px; height: 14px; display: block; }
 .toast.erro .toast-selo { background: var(--vermelho-20); color: var(--vermelho); }
-.toast.info .toast-selo { background: rgba(142, 145, 147, 0.15); color: var(--cinza-claro); }
+.toast.info .toast-selo { background: rgba(var(--cinza-claro-rgb), 0.15); color: var(--cinza-claro); }
 .toast-texto { flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
 .toast .botao-fechar { flex-shrink: 0; align-self: center; }
 
@@ -1281,7 +1336,7 @@ body { background: var(--noite); }
 }
 .conversa-excluir img { width: 16px; height: 16px; }
 .conversa-item:hover .conversa-excluir, .conversa-excluir:focus-visible { opacity: 1; }
-.conversa-excluir:hover { background: rgba(248, 250, 252, 0.08); }
+.conversa-excluir:hover { background: rgba(var(--tinta-rgb), 0.08); }
 .lista-conversas .vazio { color: var(--cinza-claro); padding: 12px; border: 1px solid transparent; text-box: trim-both cap alphabetic; height: 44px; display: flex; align-items: center; }
 
 /* Tela: o quadro tem tamanho fixo; rolam só as mensagens */
@@ -1316,7 +1371,7 @@ body { background: var(--noite); }
     color: var(--branco); text-align: left; line-height: 20px;
 }
 .atlas-chip { transition: border-color var(--dur-rapido), background var(--dur-rapido); }
-.atlas-chip:hover { border-color: rgba(37, 99, 235, 0.6); background: #22262a; }
+.atlas-chip:hover { border-color: rgba(37, 99, 235, 0.6); background: var(--chip-hover); }
 
 /* Mensagens */
 .atlas-mensagens { display: flex; flex-direction: column; gap: 24px; }
@@ -1401,7 +1456,7 @@ body { background: var(--noite); }
 /* Cartão de mapa (rota no campus) */
 .atlas-mapa {
     position: relative; width: 100%; aspect-ratio: 680 / 382; border-radius: 16px; overflow: hidden;
-    background: #1b1f2b; border: 1px solid var(--cinza-escuro);
+    background: var(--mapa-fundo); border: 1px solid var(--cinza-escuro);
 }
 .atlas-mapa .mapa-vivo { position: absolute; inset: 0; }
 .atlas-mapa .mapboxgl-ctrl-bottom-left, .atlas-mapa .mapboxgl-ctrl-bottom-right { opacity: 0.7; }
@@ -1413,7 +1468,7 @@ body { background: var(--noite); }
 .atlas-mapa-barra > * { pointer-events: auto; }
 .atlas-mapa-destino {
     display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 12px 6px 6px;
-    background: rgba(25, 28, 30, 0.88); border: 1px solid var(--cinza-escuro); border-radius: 999px; backdrop-filter: blur(6px);
+    background: rgba(var(--noite-rgb), 0.88); border: 1px solid var(--cinza-escuro); border-radius: 999px; backdrop-filter: blur(6px);
 }
 .atlas-mapa-destino .selo-bloco { width: 24px; height: 24px; font-size: 11px; }
 .atlas-mapa-destino span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 20px; }
@@ -1555,7 +1610,7 @@ body { background: var(--noite); }
 .campo-enviar input { flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: none; color: var(--branco); font: inherit; }
 .campo-enviar input::placeholder { color: var(--cinza-claro); }
 .campo-enviar button { display: inline-flex; padding: 0; border-radius: 6px; }
-.campo-enviar button:hover img { filter: drop-shadow(0 0 6px rgba(37, 99, 235, 0.6)); }
+.campo-enviar button:hover img { filter: var(--icone-filtro) drop-shadow(0 0 6px rgba(37, 99, 235, 0.6)); }
 
 .form-duas-colunas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .campo-textarea {
@@ -1581,7 +1636,7 @@ body { background: var(--noite); }
 .modal-formulario .campo input:hover:not(:focus), .modal-formulario .campo textarea:hover:not(:focus) { background: var(--cinza-escuro); }
 .modal-formulario .campo textarea:focus { border-color: var(--azul); }
 .modal-formulario .campo-selecao > .opcoes { max-height: 236px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--cinza-escuro) transparent; }
-.modal-formulario .campo-selecao > .erro { color: #f87171; font-size: var(--texto-small); }
+.modal-formulario .campo-selecao > .erro { color: var(--erro-texto); font-size: var(--texto-small); }
 .modal-formulario .campo-selecao > .erro:empty { display: none; }
 .modal-formulario .modal-acoes .botao { height: 38px; }
 @media (max-height: 640px) { .modal-formulario { overflow-y: auto; } }
@@ -1619,3 +1674,30 @@ body { background: var(--noite); }
 }
 .duvida-cartao .comentario .corpo { gap: 12px; }
 .duvida-cartao .comentario .quem { font-size: 16px; font-weight: 400; }
+
+/* Avisos → WhatsApp do SIMPA (WAHA): botão de conexão com o ponto de status e o modal do QR code */
+.conexao-wa { position: relative; }
+.conexao-wa .ponto-wa { width: 8px; height: 8px; border-radius: 50%; background: var(--cinza-claro); flex-shrink: 0; transition: background-color 0.3s; }
+.conexao-wa[data-estado="conectado"] .ponto-wa { background: #25D366; box-shadow: 0 0 0 3px rgba(37, 211, 102, 0.18); }
+.conexao-wa[data-estado="erro"] .ponto-wa { background: var(--vermelho); }
+.conexao-wa[data-estado="carregando"] .ponto-wa { opacity: 0.4; }
+.modal-conexao-wa { display: flex; flex-direction: column; gap: 16px; }
+.conexao-wa-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.conexao-wa-corpo { display: flex; flex-direction: column; gap: 12px; line-height: 1.5; }
+.conexao-wa-corpo code { font-size: 0.92em; background: var(--grafite); border-radius: 6px; padding: 1px 6px; }
+.conexao-wa-qr { display: flex; gap: 20px; align-items: center; }
+.qr-moldura { width: 220px; height: 220px; flex-shrink: 0; border-radius: 12px; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; text-align: center; padding: 8px; }
+.qr-moldura .small { color: #3a3d40; }
+.qr-moldura img { width: 100%; height: 100%; image-rendering: pixelated; }
+.conexao-wa-passos { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--cinza-claro); }
+.conexao-wa-passos strong { color: var(--branco); font-weight: 500; }
+.conexao-wa-conta { display: flex; align-items: center; gap: 12px; }
+.conexao-wa-codigo { display: flex; flex-direction: column; gap: 6px; }
+.codigo-pareamento { font-size: 28px; font-weight: 600; letter-spacing: 0.12em; color: var(--branco); }
+.link-botao { align-self: flex-start; background: none; border: none; padding: 0; color: var(--azul); font: inherit; font-size: var(--texto-small); cursor: pointer; border-radius: 4px; }
+.link-botao:hover { text-decoration: underline; }
+@media (max-width: 560px) { .conexao-wa-qr { flex-direction: column; } }
+
+/* Menu do perfil: opção Modo claro / Modo escuro com o ícone do protótipo à direita */
+.menu-perfil .opcao-tema { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.menu-perfil .opcao-tema .icone { width: 20px; height: 20px; }

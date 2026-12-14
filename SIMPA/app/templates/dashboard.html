@@ -9,6 +9,12 @@
     <link rel="stylesheet" href="{% static 'simpa/fonts/simpa-sans.css' %}">
     <link rel="stylesheet" href="{% static 'simpa/movimento.css' %}?v={{ versao_estaticos }}">
     <link rel="stylesheet" href="{% static 'simpa/painel.css' %}?v={{ versao_estaticos }}">
+    <!-- Tema salvo neste navegador (Modo escuro é o padrão): aplicado antes da primeira pintura, sem piscar -->
+    <script>
+        (function () {
+            try { if (localStorage.getItem("simpa-tema") === "claro") document.documentElement.dataset.tema = "claro"; } catch (e) { /* sem armazenamento */ }
+        })();
+    </script>
 </head>
 <body>
 {% include "partes/fundo_gradiente.html" %}
@@ -162,7 +168,7 @@
                             <span>{{ usuario.iniciais }}</span>
                         {% endif %}
                     </button>
-                    <!-- Menu do perfil (protótipo "Perfil"): foto, nome e papel; Perfil, Administração (admin) e Encerrar sessão -->
+                    <!-- Menu do perfil (protótipo "Perfil"): foto, nome e papel; Perfil, Modo claro/escuro, Administração (admin) e Encerrar sessão -->
                     <div class="menu direita menu-perfil" id="menuPerfil" role="menu" hidden>
                         <div class="menu-perfil-topo">
                             <span class="avatar-perfil" id="menuPerfilAvatar" aria-hidden="true">
@@ -175,6 +181,14 @@
                         </div>
                         {% if usuario.autenticado %}
                         <button type="button" class="opcao" id="abrirMeuPerfil" role="menuitem"><span>Perfil</span></button>
+                        {% endif %}
+                        <!-- Modo claro / Modo escuro (ícones "Modo Claro" e "Modo Escuro" do protótipo) -->
+                        <button type="button" class="opcao opcao-tema" id="alternarTema" role="menuitem"
+                                data-icone-claro="{% static 'simpa/icons/modo-claro.svg' %}" data-icone-escuro="{% static 'simpa/icons/modo-escuro.svg' %}">
+                            <span id="alternarTemaTexto">Modo claro</span>
+                            <img class="icone" id="alternarTemaIcone" src="{% static 'simpa/icons/modo-claro.svg' %}" alt="">
+                        </button>
+                        {% if usuario.autenticado %}
                         {% if usuario.eh_admin %}
                         <a class="opcao" href="/admin/" target="_blank" rel="noopener noreferrer" role="menuitem"><span>Administração</span></a>
                         {% endif %}
@@ -652,10 +666,18 @@
                         </button>
                         <div class="menu curso" role="menu" hidden></div>
                     </div>
-                    <button class="botao botao-primario raio-10" type="button" id="novoAvisoWhatsapp">
-                        <img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt="">
-                        <span>Novo aviso</span>
-                    </button>
+                    <div class="alunos-acoes">
+                        <!-- Conexão do número do SIMPA no WAHA (WhatsApp HTTP API) -->
+                        <button class="botao raio-10 conexao-wa" type="button" id="conexaoWhatsapp" data-estado="carregando" aria-haspopup="dialog">
+                            <img class="icone" src="{% static 'simpa/icons/whatsapp.svg' %}" alt="">
+                            <span id="conexaoWhatsappTexto">WhatsApp</span>
+                            <span class="ponto-wa" aria-hidden="true"></span>
+                        </button>
+                        <button class="botao botao-primario raio-10" type="button" id="novoAvisoWhatsapp">
+                            <img class="icone" src="{% static 'simpa/icons/adicionar.svg' %}" alt="">
+                            <span>Novo aviso</span>
+                        </button>
+                    </div>
                 </div>
 
                 <article class="cartao cartao-tabela cartao-avisos">
@@ -663,6 +685,9 @@
                     <div class="barra-ferramentas">
                         <div class="chips chips-suaves" id="chipsAvisos" role="tablist" aria-label="Filtrar avisos por status"></div>
                         <div class="alunos-acoes">
+                            <button class="botao raio-10" type="button" id="excluirAvisos" hidden>
+                                <span id="excluirAvisosTexto">Excluir</span>
+                            </button>
                             <button class="botao raio-10" type="button" id="exportarAvisos">
                                 <img class="icone" src="{% static 'simpa/icons/exportar.svg' %}" alt="">
                                 <span id="exportarAvisosTexto">Exportar</span>
@@ -1162,7 +1187,7 @@
 <div class="modal-fundo" id="modalWhatsapp" hidden>
     <div class="modal modal-formulario" role="dialog" aria-modal="true" aria-labelledby="waModalTitulo" aria-describedby="waModalNota">
         <p class="rotulo" id="waModalTitulo">Novo aviso</p>
-        <p class="sr-only" id="waModalNota">O aviso fica registrado no SIMPA e é enviado pelo WhatsApp Business ou pelo link direto.</p>
+        <p class="sr-only" id="waModalNota">O aviso fica registrado no SIMPA e é enviado pelo WhatsApp do SIMPA (WAHA) ou pelo link direto.</p>
         <form class="formulario" id="formWhatsapp" novalidate>
             <div class="form-duas-colunas">
                 <label class="campo-selecao largo"><span class="rotulo">Aluno (opcional)</span>
@@ -1194,6 +1219,22 @@
                 <button class="botao botao-primario compacto" type="submit" id="enviarWhatsappBtn"><span>Registrar</span></button>
             </div>
         </form>
+    </div>
+</div>
+
+<!-- Modal: WhatsApp do SIMPA — conexão do número no WAHA (WhatsApp HTTP API). Mostra o status da sessão,
+     o QR code para parear o celular (ou o código de pareamento pelo número) e permite desconectar. -->
+<div class="modal-fundo" id="modalConexaoWa" hidden>
+    <div class="modal modal-formulario modal-conexao-wa" role="dialog" aria-modal="true" aria-labelledby="conexaoWaTitulo">
+        <div class="conexao-wa-topo">
+            <p class="rotulo" id="conexaoWaTitulo">WhatsApp do SIMPA</p>
+            <span class="selo neutro" id="conexaoWaSelo"><span>Verificando</span></span>
+        </div>
+        <div class="conexao-wa-corpo" id="conexaoWaCorpo" aria-live="polite"></div>
+        <p class="erro-geral" id="conexaoWaErro"></p>
+        <div class="modal-acoes" id="conexaoWaAcoes">
+            <button class="botao" type="button" data-fechar><span>Fechar</span></button>
+        </div>
     </div>
 </div>
 

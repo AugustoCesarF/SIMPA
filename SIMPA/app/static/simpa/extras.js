@@ -36,6 +36,12 @@
     // Status do aviso na tabela (protótipo): Pendente, Concluído ou Erro
     const statusAviso = st => (st === "ENVIADO" || st === "CONCLUIDO_MANUAL") ? "concluido" : st === "ERRO_API" ? "erro" : "pendente";
     const SELO_AVISO = { pendente: ["roxo", "Pendente"], concluido: ["azul", "Concluído"], erro: ["vermelho", "Erro no envio"] };
+    // Enviados pelo WAHA: o rótulo segue a confirmação do WhatsApp (message.ack)
+    const ENTREGA_AVISO = { SERVER: "Enviado", DEVICE: "Entregue", READ: "Lido", PLAYED: "Lido" };
+    const seloAviso = l => {
+        const [cor, rotulo] = SELO_AVISO[statusAviso(l.status_envio)];
+        return l.status_envio === "ENVIADO" ? [cor, ENTREGA_AVISO[l.entrega] || "Enviado"] : [cor, rotulo];
+    };
     const TIPOS_AVISO = [["", "Todos"], ["ALERTA_RISCO", "Alerta de risco"], ["AVISO_ACADEMICO", "Aviso acadêmico"], ["LEMBRETE_AULA", "Lembrete de aula"]];
     const ICONE = nome => `/static/simpa/icons/${nome}.svg`;
     const tempo = iso => {
@@ -118,6 +124,7 @@
             const dados = await api("/api/comunidade/whatsapp/");
             cache.whatsapp = dados;
             renderizarAvisos(dados);
+            atualizarConexaoWa();
         } catch (err) {
             toast(erroMsg(err, "Não foi possível carregar os avisos do WhatsApp."), "erro");
         }
@@ -135,9 +142,9 @@
     }
 
     function renderizarAvisos(d) {
-        $("#waModalNota").textContent = d.configurado
-            ? "O aviso é enviado pela API do WhatsApp Business e fica registrado no SIMPA."
-            : "Sem a chave do WhatsApp Business no servidor: o aviso fica registrado e você envia pelo link direto.";
+        $("#waModalNota").textContent = cache.conexaoWa?.conectado
+            ? "O aviso é enviado pelo WhatsApp do SIMPA (WAHA) e fica registrado no SIMPA."
+            : "O WhatsApp do SIMPA não está conectado: o aviso fica registrado e você envia pelo link direto.";
 
         const base = avisosFiltrados(d);
         const contagem = { todos: base.length, pendente: 0, concluido: 0 };
@@ -161,9 +168,15 @@
                 : "Nenhum aviso enviado ainda. Use “Novo aviso” para avisar um aluno pelo WhatsApp."}</p>`;
         } else {
             box.innerHTML = logs.map((l, i) => {
-                const st = statusAviso(l.status_envio);
-                const [cor, rotulo] = SELO_AVISO[st];
+                const [cor, rotulo] = seloAviso(l);
                 const sub = l.estudante_matricula || l.destinatario_telefone;
+                // Com o WhatsApp do SIMPA conectado, "Enviar" manda pelo WAHA; sem ele, abre a conversa
+                const pelaApi = cache.conexaoWa?.conectado && !["ENVIADO", "CONCLUIDO_MANUAL"].includes(l.status_envio);
+                const enviar = pelaApi
+                    ? `<button class="botao raio-12 aviso-enviar" type="button" data-enviar-api="${l.id}" title="Enviar pelo WhatsApp do SIMPA">
+                        <img class="icone" src="${ICONE("whatsapp")}" alt=""><span>Enviar</span></button>`
+                    : `<a class="botao raio-12 aviso-enviar" href="${esc(linkWa(l.destinatario_telefone, l.mensagem))}" target="_blank" rel="noopener noreferrer" data-enviar-aviso="${l.id}" title="Abrir a conversa no WhatsApp">
+                        <img class="icone" src="${ICONE("whatsapp")}" alt=""><span>${l.status_envio === "ENVIADO" ? "Abrir" : "Enviar"}</span></a>`;
                 return `${i ? '<div class="separador" style="margin:16px 0"></div>' : ""}
                 <div class="tabela-linha linha-aviso" role="row" data-aviso="${l.id}">
                     <span><input type="checkbox" class="caixa" data-selecionar-aviso="${l.id}" aria-label="Selecionar aviso para ${esc(l.destinatario_nome)}" ${cache.avisosSelecionados.has(l.id) ? "checked" : ""}></span>
@@ -175,10 +188,9 @@
                         </div>
                     </div>
                     <span class="aviso-msg" title="${esc(l.mensagem)}">${esc(l.mensagem)}</span>
-                    <span><span class="selo ${cor}"><span>${rotulo}</span></span></span>
+                    <span><span class="selo ${cor}" ${l.entrega_em ? `title="Atualizado em ${esc(fmtDataHora(l.entrega_em))}"` : ""}><span>${rotulo}</span></span></span>
                     <span class="aviso-data">${esc(fmtDataHora(l.criado_em))}</span>
-                    <span><a class="botao raio-12 aviso-enviar" href="${esc(linkWa(l.destinatario_telefone, l.mensagem))}" target="_blank" rel="noopener noreferrer" data-enviar-aviso="${l.id}" title="Abrir a conversa no WhatsApp">
-                        <img class="icone" src="${ICONE("whatsapp")}" alt=""><span>Enviar</span></a></span>
+                    <span>${enviar}</span>
                     <span class="acoes-celula"><button type="button" class="botao-acoes" data-acoes-aviso="${l.id}" aria-label="Ações do aviso" aria-haspopup="menu" aria-expanded="false">
                         <img class="icone" src="${ICONE("acoes")}" data-icone-ativo="${ICONE("acoes-ativo")}" alt=""></button></span>
                 </div>`;
@@ -195,6 +207,8 @@
         todas.checked = n > 0 && n === visiveis.length;
         todas.indeterminate = n > 0 && n < visiveis.length;
         $("#exportarAvisosTexto").textContent = n ? `Exportar (${n})` : "Exportar";
+        $("#excluirAvisos").hidden = !n;
+        $("#excluirAvisosTexto").textContent = `Excluir (${n})`;
     }
 
     async function mudarStatusAviso(log, concluido) {
@@ -230,13 +244,52 @@
         if (caixa.checked) cache.avisosSelecionados.add(id); else cache.avisosSelecionados.delete(id);
         atualizarSelecaoAvisos();
     });
+    // Excluir só apaga o registro no SIMPA: a mensagem já enviada continua no WhatsApp do aluno
+    function excluirAvisos(ids) {
+        const um = ids.length === 1;
+        const log = um && (cache.whatsapp?.logs_recentes || []).find(l => l.id === ids[0]);
+        const executar = async () => {
+            if (um) await api(`/api/comunidade/whatsapp/${ids[0]}/`, { method: "DELETE", headers: { "X-CSRFToken": csrf() } });
+            else await api("/api/comunidade/whatsapp/excluir/", jsonOpts({ ids }));
+            ids.forEach(id => cache.avisosSelecionados.delete(id));
+            toast(um ? "Aviso excluído." : `${ids.length} avisos excluídos.`, "sucesso");
+            carregarAvisos();
+        };
+        const texto = `${um ? `O aviso para ${log ? `“${log.destinatario_nome}”` : "este aluno"} será excluído`
+            : `Os ${ids.length} avisos selecionados serão excluídos`} da tabela. Mensagens já enviadas continuam no WhatsApp. Essa ação não pode ser desfeita.`;
+        if (U.confirmar) U.confirmar(um ? "Excluir aviso" : "Excluir avisos", texto, executar);
+        else executar().catch(err => toast(erroMsg(err, "Não foi possível excluir."), "erro"));
+    }
+    $("#excluirAvisos").addEventListener("click", () => {
+        const ids = [...cache.avisosSelecionados];
+        if (ids.length) excluirAvisos(ids);
+    });
+
+    async function enviarAvisoApi(id, botao = null) {
+        if (botao) botao.disabled = true;
+        try {
+            const r = await api(`/api/comunidade/whatsapp/${id}/enviar/`, jsonOpts({}));
+            toast(r.status === "ENVIADO" ? "Aviso enviado pelo WhatsApp." : (r.mensagem || "O aviso não foi enviado."),
+                r.status === "ENVIADO" ? "sucesso" : "erro");
+        } catch (err) {
+            toast(erroMsg(err, "Não foi possível enviar o aviso."), "erro");
+        } finally {
+            if (botao) botao.disabled = false;
+            carregarAvisos();
+        }
+    }
     $("#linhasAvisos").addEventListener("click", e => {
+        const pelaApi = e.target.closest("[data-enviar-api]");
+        if (pelaApi) { enviarAvisoApi(Number(pelaApi.dataset.enviarApi), pelaApi); return; }
         const botao = e.target.closest("[data-acoes-aviso]");
         if (!botao) return;
         const log = (cache.avisosVisiveis || []).find(l => l.id === Number(botao.dataset.acoesAviso));
         if (!log) return;
         const st = statusAviso(log.status_envio);
         const opcoes = [];
+        if (cache.conexaoWa?.conectado && !["ENVIADO", "CONCLUIDO_MANUAL"].includes(log.status_envio)) {
+            opcoes.push({ rotulo: "Enviar pelo WhatsApp do SIMPA", executar: () => enviarAvisoApi(log.id) });
+        }
         if (log.status_envio !== "ENVIADO") {
             opcoes.push(st === "concluido"
                 ? { rotulo: "Marcar como pendente", executar: () => mudarStatusAviso(log, false) }
@@ -246,6 +299,7 @@
             try { await navigator.clipboard.writeText(log.mensagem); toast("Mensagem copiada.", "sucesso"); }
             catch (_) { toast("Não foi possível copiar a mensagem.", "erro"); }
         } });
+        opcoes.push({ rotulo: "Excluir aviso", executar: () => excluirAvisos([log.id]) });
         opcoes.push({ rotulo: "Novo aviso para este aluno", executar: () => abrirWhatsapp(
             { id: log.estudante, nome: log.destinatario_nome, telefone: log.destinatario_telefone }) });
         U.abrirMenuLinha(botao, opcoes);
@@ -258,7 +312,7 @@
         const cel = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
         const csv = [["Aluno", "RA", "WhatsApp", "Tipo", "Mensagem", "Status", "Data"].map(cel).join(";")]
             .concat(linhas.map(l => [l.destinatario_nome, l.estudante_matricula, l.destinatario_telefone, l.tipo_notificacao,
-                l.mensagem, SELO_AVISO[statusAviso(l.status_envio)][1], fmtDataHora(l.criado_em)].map(cel).join(";"))).join("\r\n");
+                l.mensagem, seloAviso(l)[1], fmtDataHora(l.criado_em)].map(cel).join(";"))).join("\r\n");
         const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
         const a = Object.assign(document.createElement("a"), { href: url, download: "simpa-avisos.csv" });
         document.body.append(a); a.click(); a.remove();
@@ -371,19 +425,21 @@
         try {
             const resp = await api("/api/comunidade/whatsapp/", jsonOpts(corpo));
             const direto = resp.link_acionamento_direto || linkWa(corpo.destinatario_telefone, corpo.mensagem);
+            const enviado = resp.status === "ENVIADO";
             box.className = `wa-resultado ${resp.sucesso ? "" : "erro"}`;
             box.innerHTML = `
-                <p><strong>${esc(resp.status === "ENVIADO" ? "Mensagem enviada via Meta Cloud API" : "Notificação registrada no SIMPA")}</strong></p>
+                <p><strong>${esc(enviado ? "Mensagem enviada pelo WhatsApp do SIMPA"
+                    : resp.sucesso ? "Aviso registrado no SIMPA" : "Aviso registrado, mas não enviado")}</strong></p>
                 <p class="small">${esc(resp.mensagem || "Pronto para abrir a conversa diretamente no WhatsApp.")}</p>
                 <div class="wa-resultado-acoes">
-                    <a class="botao botao-primario" href="${esc(direto)}" target="_blank" rel="noopener noreferrer"><span>Abrir no WhatsApp Web / App</span></a>
+                    <a class="botao ${enviado ? "" : "botao-primario"}" href="${esc(direto)}" target="_blank" rel="noopener noreferrer"><span>${enviado ? "Abrir conversa" : "Abrir no WhatsApp Web / App"}</span></a>
                 </div>`;
             box.hidden = false;
             // O formulário fica limpo para um próximo aviso; o resultado continua com o link deste
             f.reset();
             ["#waCursoSelect", "#waTipo"].forEach(sel => $(sel).sincronizar?.());
             preencherAlunosAviso();
-            toast("Aviso registrado com sucesso.", "sucesso");
+            toast(enviado ? "Aviso enviado pelo WhatsApp." : "Aviso registrado com sucesso.", resp.sucesso ? "sucesso" : "erro");
             carregarAvisos();
         } catch (err) {
             $('[data-erro="geral"]', f).textContent = erroMsg(err, "Não foi possível registrar o aviso no WhatsApp.");
@@ -393,6 +449,185 @@
     });
 
     $("#novoAvisoWhatsapp")?.addEventListener("click", () => abrirWhatsapp());
+
+    // ------------------------------------------------------------------
+    // 1b. WhatsApp do SIMPA: conexão do número no WAHA (QR code)
+    // ------------------------------------------------------------------
+    const ROTULO_CONEXAO = {
+        WORKING: ["azul", "Conectado"], SCAN_QR_CODE: ["roxo", "Aguardando leitura"], STARTING: ["roxo", "Iniciando"],
+        STOPPED: ["neutro", "Desconectado"], SEM_SESSAO: ["neutro", "Desconectado"], FAILED: ["vermelho", "Falhou"],
+        INDISPONIVEL: ["vermelho", "WAHA fora do ar"], NAO_CONFIGURADO: ["neutro", "Não configurado"],
+    };
+    const fmtNumero = n => {
+        const d = String(n || "").replace(/\D/g, "");
+        const m = d.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
+        return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : (d ? `+${d}` : "");
+    };
+    const conexaoAberta = () => { const m = $("#modalConexaoWa"); return m && !m.hidden && !m._saida; };
+    let pollConexao = null;
+    let qrDesde = 0;
+    let modoCodigo = false;
+
+    async function atualizarConexaoWa() {
+        const botao = $("#conexaoWhatsapp");
+        if (!botao) return null;
+        let c;
+        try {
+            c = await api("/api/comunidade/whatsapp/conexao/");
+        } catch (err) {
+            c = { status: "INDISPONIVEL", conectado: false, erro: erroMsg(err, "Não foi possível consultar o WhatsApp do SIMPA.") };
+        }
+        const antes = cache.conexaoWa?.conectado;
+        cache.conexaoWa = c;
+        botao.dataset.estado = c.conectado ? "conectado" : (c.status === "INDISPONIVEL" || c.status === "FAILED") ? "erro" : "desconectado";
+        $("#conexaoWhatsappTexto").textContent = c.conectado ? "WhatsApp conectado" : "Conectar WhatsApp";
+        botao.title = c.conectado ? `Conectado como ${c.nome || fmtNumero(c.numero)}` : (ROTULO_CONEXAO[c.status] || ["", c.status])[1];
+        if (antes !== c.conectado && cache.whatsapp) renderizarAvisos(cache.whatsapp);
+        if (conexaoAberta()) renderizarConexaoWa(c);
+        return c;
+    }
+
+    const botaoAcao = (acao, rotulo, primario = false) =>
+        `<button class="botao ${primario ? "botao-primario compacto" : ""}" type="button" data-conexao-acao="${acao}"><span>${rotulo}</span></button>`;
+
+    function renderizarConexaoWa(c) {
+        const [cor, rotulo] = ROTULO_CONEXAO[c.status] || ["neutro", c.status];
+        $("#conexaoWaSelo").className = `selo ${cor}`;
+        $("#conexaoWaSelo").innerHTML = `<span>${esc(rotulo)}</span>`;
+        const corpo = $("#conexaoWaCorpo");
+        const acoes = [`<button class="botao" type="button" data-fechar><span>Fechar</span></button>`];
+        const admin = Boolean(c.pode_gerenciar);
+        const semPermissao = `<p class="small">Peça a um administrador do SIMPA para conectar o número.</p>`;
+
+        if (c.status === "NAO_CONFIGURADO") {
+            corpo.innerHTML = `<p>O envio automático dos avisos usa o <strong>WAHA</strong>, a API do WhatsApp que roda no Docker ao lado do SIMPA.</p>
+                <ol class="conexao-wa-passos">
+                    <li>Inicie o WAHA: <code>docker compose -f docker-compose.waha.yml up -d</code></li>
+                    <li>Preencha <code>WAHA_URL</code> e <code>WAHA_API_KEY</code> no <code>.env</code> do SIMPA.</li>
+                    <li>Reinicie o SIMPA e volte aqui para ler o QR code.</li>
+                </ol>
+                <p class="small">Enquanto isso, os avisos ficam registrados e saem pelo link direto.</p>`;
+        } else if (c.status === "INDISPONIVEL") {
+            corpo.innerHTML = `<p>${esc(c.erro || "O WAHA não respondeu.")}</p>`;
+            acoes.push(botaoAcao("atualizar", "Tentar de novo", true));
+        } else if (c.status === "WORKING") {
+            corpo.innerHTML = `<div class="conexao-wa-conta">
+                    <span class="avatar-mini">${esc(iniciais(c.nome || "SIMPA"))}</span>
+                    <div><p><strong>${esc(c.nome || "WhatsApp do SIMPA")}</strong></p><p class="small">${esc(fmtNumero(c.numero))}</p></div>
+                </div>
+                <p class="small">Os avisos saem por este número. ${c.webhook ? "As confirmações de entrega e leitura aparecem na tabela de avisos."
+                    : "Para ver entregue e lido na tabela, configure o webhook (WAHA_WEBHOOK_URL e WAHA_WEBHOOK_HMAC_KEY)."}</p>`;
+            if (admin) acoes.push(botaoAcao("desconectar", "Desconectar"));
+        } else if (c.status === "SCAN_QR_CODE") {
+            if (!admin) {
+                corpo.innerHTML = `<p>O WhatsApp do SIMPA está esperando a leitura do QR code.</p>${semPermissao}`;
+            } else if (modoCodigo) {
+                corpo.innerHTML = `<p>Receba um código para digitar no WhatsApp do celular, em vez de ler o QR code.</p>
+                    <label class="campo"><span class="rotulo">Número do WhatsApp do SIMPA</span>
+                        <input id="conexaoWaTelefone" type="tel" maxlength="30" autocomplete="off" placeholder="(62) 99184-2710"></label>
+                    <div class="conexao-wa-codigo" id="conexaoWaCodigo" hidden></div>
+                    <button class="link-botao" type="button" data-conexao-acao="qr">Voltar ao QR code</button>`;
+                acoes.push(botaoAcao("codigo", "Gerar código", true));
+            } else {
+                corpo.innerHTML = `<div class="conexao-wa-qr">
+                        <div class="qr-moldura" id="conexaoWaQr"><span class="small">Carregando QR code…</span></div>
+                        <ol class="conexao-wa-passos">
+                            <li>Abra o WhatsApp no celular do SIMPA.</li>
+                            <li>Toque em <strong>Configurações</strong> e depois em <strong>Aparelhos conectados</strong>.</li>
+                            <li>Toque em <strong>Conectar aparelho</strong> e aponte a câmera para o código.</li>
+                        </ol>
+                    </div>
+                    <button class="link-botao" type="button" data-conexao-acao="modo-codigo">Conectar com o número de telefone</button>`;
+                carregarQr(true);
+            }
+        } else if (c.status === "STARTING") {
+            corpo.innerHTML = `<p>O WhatsApp do SIMPA está iniciando. O QR code aparece em alguns segundos.</p>`;
+        } else {
+            corpo.innerHTML = `<p>${c.status === "FAILED"
+                ? "A conexão com o WhatsApp falhou (o QR code expirou ou o celular desconectou)."
+                : "O número do SIMPA não está conectado ao WhatsApp."} Conecte para enviar os avisos automaticamente.</p>
+                ${admin ? "" : semPermissao}`;
+            if (admin) acoes.push(botaoAcao("conectar", "Conectar", true));
+        }
+        $("#conexaoWaAcoes").innerHTML = acoes.join("");
+    }
+
+    async function carregarQr(forcar = false) {
+        if (!$("#conexaoWaQr")) return;
+        // Cada QR vale cerca de 20 s: renova a cada 15 s
+        if (!forcar && Date.now() - qrDesde < 15000) return;
+        qrDesde = Date.now();
+        try {
+            const qr = await api("/api/comunidade/whatsapp/conexao/qr/");
+            if (qr.data && $("#conexaoWaQr")) {
+                $("#conexaoWaQr").innerHTML = `<img src="data:${esc(qr.mimetype || "image/png")};base64,${esc(qr.data)}" alt="QR code para conectar o WhatsApp do SIMPA" width="220" height="220">`;
+            }
+        } catch (err) {
+            if (err && err.status === 409) return;
+            if ($("#conexaoWaQr")) $("#conexaoWaQr").innerHTML = `<span class="small">${esc(erroMsg(err, "Não foi possível carregar o QR code."))}</span>`;
+        }
+    }
+
+    async function abrirConexaoWa() {
+        modoCodigo = false;
+        $("#conexaoWaErro").textContent = "";
+        $("#conexaoWaCorpo").innerHTML = `<p class="small">Verificando o WhatsApp do SIMPA…</p>`;
+        abrirModal("#modalConexaoWa");
+        await atualizarConexaoWa();
+        clearInterval(pollConexao);
+        pollConexao = setInterval(async () => {
+            if (!conexaoAberta()) { clearInterval(pollConexao); return; }
+            const c = await atualizarConexaoWa();
+            if (c && c.status === "SCAN_QR_CODE" && !modoCodigo) carregarQr();
+        }, 3000);
+    }
+
+    $("#conexaoWhatsapp")?.addEventListener("click", abrirConexaoWa);
+    $("#modalConexaoWa")?.addEventListener("click", async e => {
+        const alvo = e.target.closest("[data-conexao-acao]");
+        if (!alvo) return;
+        const acao = alvo.dataset.conexaoAcao;
+        $("#conexaoWaErro").textContent = "";
+        if (acao === "modo-codigo" || acao === "qr") {
+            modoCodigo = acao === "modo-codigo";
+            qrDesde = 0;
+            renderizarConexaoWa(cache.conexaoWa || {});
+            if (modoCodigo) $("#conexaoWaTelefone")?.focus();
+            return;
+        }
+        if (acao === "atualizar") { atualizarConexaoWa(); return; }
+        const corpo = { acao };
+        if (acao === "codigo") {
+            corpo.telefone = ($("#conexaoWaTelefone")?.value || "").trim();
+            if (!corpo.telefone) { $("#conexaoWaErro").textContent = "Informe o número com DDD."; return; }
+        }
+        const executar = async () => {
+            alvo.disabled = true;
+            try {
+                const c = await api("/api/comunidade/whatsapp/conexao/", jsonOpts(corpo));
+                if (acao === "codigo" && c.codigo) {
+                    const caixa = $("#conexaoWaCodigo");
+                    caixa.hidden = false;
+                    caixa.innerHTML = `<p class="small">No celular, toque em <strong>Aparelhos conectados → Conectar aparelho → Conectar com número de telefone</strong> e digite:</p>
+                        <p class="codigo-pareamento">${esc(c.codigo)}</p>`;
+                    return;
+                }
+                if (acao === "desconectar") toast("WhatsApp do SIMPA desconectado.", "sucesso");
+                qrDesde = 0;
+                modoCodigo = false;
+                await atualizarConexaoWa();
+            } catch (err) {
+                $("#conexaoWaErro").textContent = erroMsg(err, "Não foi possível falar com o WAHA.");
+            } finally {
+                alvo.disabled = false;
+            }
+        };
+        if (acao === "desconectar" && U.confirmar) {
+            U.confirmar("Desconectar WhatsApp", "Os avisos deixam de ser enviados automaticamente até o número ser conectado de novo pelo QR code.", executar);
+        } else {
+            executar();
+        }
+    });
 
     // ------------------------------------------------------------------
     // 2. Turmas e Locais de Aula (IE04)
@@ -1002,7 +1237,7 @@
                 const c = document.createElement("canvas");
                 c.width = c.height = 256;
                 const ctx = c.getContext("2d");
-                ctx.fillStyle = "#1E2123";
+                ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--grafite").trim() || "#1E2123";
                 ctx.fillRect(0, 0, 256, 256);
                 ctx.drawImage(img, (img.naturalWidth - lado) / 2, (img.naturalHeight - lado) / 2, lado, lado, 0, 0, 256, 256);
                 URL.revokeObjectURL(url);

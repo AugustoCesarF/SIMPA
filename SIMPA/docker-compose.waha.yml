@@ -1,0 +1,29 @@
+# WAHA — WhatsApp HTTP API (https://waha.devlike.pro/) para os avisos do SIMPA.
+#
+#   1. Copie as variáveis WAHA_* do django_backend/.env.example para o seu .env e
+#      troque WAHA_API_KEY e WAHA_WEBHOOK_HMAC_KEY por segredos seus.
+#   2. Nesta pasta (SIMPA):  docker compose -f docker-compose.waha.yml --env-file django_backend/.env up -d
+#   3. Inicie o SIMPA, vá em Social → Avisos → Conectar WhatsApp e leia o QR code
+#      com o celular do número da instituição.
+#
+# A sessão fica salva na pasta .waha-sessoes: reiniciar o contêiner não pede o QR de novo.
+services:
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: simpa-waha
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY:?Defina WAHA_API_KEY no .env}
+      WHATSAPP_DEFAULT_ENGINE: WEBJS
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      WAHA_DASHBOARD_USERNAME: admin
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_API_KEY}
+      WAHA_PRINT_QR: "False"
+      WAHA_LOG_LEVEL: info
+      TZ: America/Sao_Paulo
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./.waha-sessoes:/app/.sessions
